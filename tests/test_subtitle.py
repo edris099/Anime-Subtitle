@@ -129,3 +129,20 @@ def test_merge_documents_preserves_common_metadata():
     assert result.language == "en"
     assert result.source_path == "video.mp4"
     assert result.engine == "offline"
+
+
+def test_merge_segments_checks_long_overlaps_behind_shorter_entries():
+    long_caption = Segment(start=0.0, end=20.0, text="A long sentence")
+    intervening = Segment(start=1.0, end=2.0, text="Unrelated short text")
+    duplicate = Segment(start=10.0, end=12.0, text="A long sentence")
+
+    result = merge_segments(
+        [long_caption],
+        [intervening],
+        [duplicate],
+    )
+
+    assert len(result) == 2
+    assert result[0].start == 0.0
+    assert result[0].end == 20.0
+    assert result[1].text == "Unrelated short text"

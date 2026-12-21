@@ -95,7 +95,9 @@ def merge_segments(
         for index in range(len(merged) - 1, -1, -1):
             existing = merged[index]
             if candidate.start - existing.end > tolerance:
-                break
+                # Earlier entries may have much longer end times than the
+                # immediately preceding segment, so do not stop the scan.
+                continue
             if _is_duplicate(
                 existing,
                 candidate,
