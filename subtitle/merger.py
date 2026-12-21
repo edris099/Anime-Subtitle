@@ -34,6 +34,19 @@ def _is_duplicate(
     minimum_overlap: float,
     text_similarity: float,
 ) -> bool:
+    same_timing = (
+        abs(first.start - second.start) <= time_tolerance
+        and abs(first.end - second.end) <= time_tolerance
+    )
+    temporal_match = (
+        same_timing
+        or _overlap_ratio(first, second) >= minimum_overlap
+    )
+    if not temporal_match:
+        return False
+
+    # Text similarity is comparatively expensive; calculate it only after
+    # timestamps establish that these entries could be duplicates.
     first_text = _normalized_text(first.text)
     second_text = _normalized_text(second.text)
     if not first_text or not second_text:
@@ -42,14 +55,7 @@ def _is_duplicate(
     similarity = SequenceMatcher(
         None, first_text, second_text, autojunk=False
     ).ratio()
-    if similarity < text_similarity:
-        return False
-
-    same_timing = (
-        abs(first.start - second.start) <= time_tolerance
-        and abs(first.end - second.end) <= time_tolerance
-    )
-    return same_timing or _overlap_ratio(first, second) >= minimum_overlap
+    return similarity >= text_similarity
 
 
 def _preferred_text(first: str, second: str) -> str:
