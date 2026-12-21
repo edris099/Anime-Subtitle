@@ -1,10 +1,10 @@
-"""Tests for Cloudflare Whisper response parsing helpers."""
+"""Tests for Cloudflare Whisper response parsing and configuration."""
 
 from __future__ import annotations
 
 import pytest
 
-from engines.cloudflare import _parse_timestamp, _parse_vtt, _parse_words
+from engines.cloudflare import CloudflareEngine, _parse_timestamp, _parse_vtt, _parse_words
 
 
 @pytest.mark.parametrize(
@@ -26,6 +26,21 @@ def test_parse_timestamp_accepts_valid_values(value, expected):
 def test_parse_timestamp_rejects_invalid_values(value):
     with pytest.raises(ValueError):
         _parse_timestamp(value)
+
+
+@pytest.mark.parametrize(
+    "timeout",
+    [float("nan"), float("inf"), 0, -1, True, (5, float("inf")), (5, 0), (5,)],
+)
+def test_cloudflare_rejects_invalid_timeouts(timeout):
+    with pytest.raises(ValueError):
+        CloudflareEngine(timeout=timeout)
+
+
+def test_cloudflare_accepts_valid_timeout_pair():
+    engine = CloudflareEngine(timeout=(3, 12))
+    assert engine.timeout == (3, 12)
+    engine.close()
 
 
 def test_parse_vtt_extracts_timed_cues():

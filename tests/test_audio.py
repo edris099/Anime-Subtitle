@@ -121,3 +121,14 @@ def test_cleanup_chunks_is_safe_when_missing(tmp_path: Path):
     audio_module.cleanup_chunks([{"path": fake}])
     audio_module.cleanup_chunks([{"path": None}])
     audio_module.cleanup_chunks([])
+
+def test_faster_whisper_decoder_reads_generated_wav(tmp_path: Path):
+    """Catch PyAV/Faster-Whisper decoder incompatibilities without loading a model."""
+    from faster_whisper.audio import decode_audio
+
+    wav_path = _write_sine_wav(tmp_path / "decoder.wav", duration=1.0)
+    samples = decode_audio(str(wav_path), sampling_rate=16000)
+
+    assert samples.ndim == 1
+    assert samples.size >= 15000
+    assert samples.size <= 17000
