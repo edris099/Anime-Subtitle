@@ -18,8 +18,10 @@ report exit code 130 and the GUI's main loop keeps its normal behaviour.
 from __future__ import annotations
 
 import math
+import os
 import shutil
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -231,19 +233,12 @@ def extract_audio(
     output_path: str | Path | None = None,
     should_cancel: Callable[[], bool] | None = None,
 ) -> Path:
-    """Extract a mono 16 kHz PCM WAV track from a video file.
+    """Extract mono 16 kHz PCM audio without ever replacing an existing file.
 
-    Parameters
-    ----------
-    video_path:
-        Source video. Any container FFmpeg understands is accepted.
-    output_path:
-        Optional destination WAV path. Defaults to
-        ``outputs/<video stem>_audio.wav``.
-    should_cancel:
-        Polled while FFmpeg runs. Returning True aborts the extraction,
-        removes the partial output file, and raises
-        ``OperationCancelledError``.
+    FFmpeg writes to a unique temporary WAV in the destination directory.
+    The completed file is published with a no-overwrite hard link, so a
+    cancellation, FFmpeg error, or concurrent job cannot delete/replace a
+    user's existing destination.
     """
     video = Path(video_path).expanduser()
     if not video.exists():
@@ -254,17 +249,31 @@ def extract_audio(
         raise ValueError(f"Video file is empty: {video}")
 
     if output_path is None:
-        destination = OUTPUT_DIR / f"{video.stem}_audio.wav"
+        destination = OUTPUT_DIR / f"{video.stem}_audio_{os.urandom(8).hex()}.wav"
     else:
         destination = Path(output_path).expanduser()
 
     destination = destination.resolve()
+    if destination == video.resolve():
+        raise ValueError("Audio output path must not be the source video path.")
     destination.parent.mkdir(parents=True, exist_ok=True)
+
+    # Fail before launching FFmpeg if the caller's destination already exists.
+    if destination.exists():
+        raise FileExistsError(f"Audio destination already exists: {destination}")
 
     if _is_cancelled(should_cancel):
         raise OperationCancelledError("Cancelled by user.")
 
     ffmpeg = _require_binary("ffmpeg")
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.stem}.",
+        suffix=".tmp.wav",
+        dir=destination.parent,
+    )
+    os.close(fd)
+    temporary = Path(temporary_name)
+
     command = [
         ffmpeg,
         "-nostdin",
@@ -277,30 +286,44 @@ def extract_audio(
         "-ar", str(AUDIO_SAMPLE_RATE),
         "-c:a", "pcm_s16le",
         "-f", "wav",
-        str(destination),
+        str(temporary),
     ]
 
-    returncode, _, stderr = _run_cancellable(
-        command,
-        label="FFmpeg",
-        timeout=FFMPEG_TIMEOUT_SECONDS,
-        should_cancel=should_cancel,
-        cleanup=lambda: destination.unlink(missing_ok=True),
-    )
-
-    if returncode != 0:
-        destination.unlink(missing_ok=True)
-        raise RuntimeError(
-            f"FFmpeg failed while extracting audio from {video.name}:\n"
-            f"{stderr.strip() or 'no error output'}"
+    try:
+        returncode, _, stderr = _run_cancellable(
+            command,
+            label="FFmpeg",
+            timeout=FFMPEG_TIMEOUT_SECONDS,
+            should_cancel=should_cancel,
+            cleanup=lambda: temporary.unlink(missing_ok=True),
         )
 
-    if not destination.exists() or destination.stat().st_size == 0:
-        destination.unlink(missing_ok=True)
-        raise RuntimeError("FFmpeg produced an empty audio file.")
+        if returncode != 0:
+            raise RuntimeError(
+                f"FFmpeg failed while extracting audio from {video.name}:\n"
+                f"{stderr.strip() or 'no error output'}"
+            )
 
-    return destination
+        if not temporary.is_file() or temporary.stat().st_size == 0:
+            raise RuntimeError("FFmpeg produced an empty audio file.")
 
+        # Hard-link creation is atomic and fails rather than replacing a
+        # destination that another process created after our first check.
+        try:
+            os.link(temporary, destination)
+        except FileExistsError:
+            raise FileExistsError(
+                f"Audio destination was created by another process: {destination}"
+            ) from None
+        except OSError as exc:
+            raise RuntimeError(
+                "Could not safely publish the extracted audio file. "
+                "Use a destination on a filesystem that supports hard links."
+            ) from exc
+
+        return destination
+    finally:
+        temporary.unlink(missing_ok=True)
 
 def split_audio(
     audio_path: str | Path,
@@ -359,15 +382,11 @@ def split_audio(
 
     parent = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     parent = parent.expanduser().resolve()
-    chunk_dir = parent / f"{audio.stem}_chunks"
-
-    if chunk_dir.exists():
-        for stale in chunk_dir.glob("chunk_*.wav"):
-            try:
-                stale.unlink()
-            except OSError:
-                pass
-    chunk_dir.mkdir(parents=True, exist_ok=True)
+    # Every invocation owns a unique directory. Never clear another run's
+    # chunks, even when two jobs process files with the same basename.
+    chunk_dir = Path(
+        tempfile.mkdtemp(prefix=f"{audio.stem}_chunks_", dir=parent)
+    )
 
     step = chunk_length - overlap
     min_tail = min(1.0, chunk_length / 6.0)
