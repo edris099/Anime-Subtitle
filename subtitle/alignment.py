@@ -27,10 +27,13 @@ def _to_segment(value: Segment | Mapping[str, Any], index: int) -> Segment:
     if not isinstance(value, Mapping):
         raise TypeError(f"Segment {index} must be a Segment or mapping.")
     try:
+        text = value["text"]
+        if not isinstance(text, str):
+            raise TypeError(f"Segment {index} text must be a string.")
         return Segment(
             start=_finite_number(value["start"], f"segment {index} start"),
             end=_finite_number(value["end"], f"segment {index} end"),
-            text=value["text"],
+            text=text,
         )
     except KeyError as exc:
         raise ValueError(
