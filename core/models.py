@@ -35,7 +35,10 @@ class TranscriptionResult:
         if not self.language.strip():
             raise ValueError("Language cannot be empty")
         if self.language_probability is not None:
-            if not 0 <= self.language_probability <= 1:
+            if (
+                not isfinite(self.language_probability)
+                or not 0 <= self.language_probability <= 1
+            ):
                 raise ValueError("Invalid language probability")
 
 
