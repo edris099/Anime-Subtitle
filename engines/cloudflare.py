@@ -399,25 +399,18 @@ class CloudflareEngine(TranscriptionEngine):
         timeout: int | float | tuple[float, float] = DEFAULT_TIMEOUT,
         session: requests.Session | None = None,
     ) -> None:
-        if isinstance(timeout, bool):
-            raise ValueError("timeout must be a positive finite number.")
-        try:
-            timeout_values = (
-                tuple(float(value) for value in timeout)
-                if isinstance(timeout, tuple)
-                else (float(timeout),)
-            )
-        except (TypeError, ValueError, OverflowError) as exc:
-            raise ValueError(
-                "timeout must be a positive number or a pair of positive numbers."
-            ) from exc
-        if isinstance(timeout, tuple) and len(timeout_values) != 2:
+        raw_timeouts = timeout if isinstance(timeout, tuple) else (timeout,)
+        if isinstance(timeout, tuple) and len(raw_timeouts) != 2:
             raise ValueError("timeout tuple must contain connect and read values.")
         if any(
-            isinstance(value, bool)
-            or not math.isfinite(value)
-            or value <= 0
-            for value in (timeout if isinstance(timeout, tuple) else (timeout,))
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            for value in raw_timeouts
+        ):
+            raise ValueError("timeout values must be numeric, not boolean.")
+        timeout_values = tuple(float(value) for value in raw_timeouts)
+        if any(
+            not math.isfinite(value) or value <= 0
+            for value in timeout_values
         ):
             raise ValueError("timeout values must be finite and positive.")
 

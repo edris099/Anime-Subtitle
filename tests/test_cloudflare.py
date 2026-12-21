@@ -30,7 +30,7 @@ def test_parse_timestamp_rejects_invalid_values(value):
 
 @pytest.mark.parametrize(
     "timeout",
-    [float("nan"), float("inf"), 0, -1, True, (5, float("inf")), (5, 0), (5,)],
+    [float("nan"), float("inf"), 0, -1, True, "5", (5, float("inf")), (5, 0), (5,), (True, 5)],
 )
 def test_cloudflare_rejects_invalid_timeouts(timeout):
     with pytest.raises(ValueError):
