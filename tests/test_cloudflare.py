@@ -1,0 +1,64 @@
+"""Tests for Cloudflare Whisper response parsing helpers."""
+
+from __future__ import annotations
+
+import pytest
+
+from engines.cloudflare import _parse_timestamp, _parse_vtt, _parse_words
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("1.25", 1.25),
+        ("02:03.5", 123.5),
+        ("01:02:03.250", 3723.25),
+    ],
+)
+def test_parse_timestamp_accepts_valid_values(value, expected):
+    assert _parse_timestamp(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "00:60", "00:01:60", "01:99:00", "-01", "nan", "inf"],
+)
+def test_parse_timestamp_rejects_invalid_values(value):
+    with pytest.raises(ValueError):
+        _parse_timestamp(value)
+
+
+def test_parse_vtt_extracts_timed_cues():
+    source = (
+        "WEBVTT\n\n"
+        "00:00:00.000 --> 00:00:01.200\nHello\n\n"
+        "00:00:01.200 --> 00:00:02.500\nworld\n"
+    )
+    result = _parse_vtt(source)
+    assert len(result) == 2
+    assert result[0]["text"] == "Hello"
+    assert result[0]["start"] == 0
+    assert result[1]["end"] == 2.5
+
+
+def test_parse_vtt_skips_invalid_timestamp_cues():
+    source = "WEBVTT\n\n00:00:60.000 --> 00:01:01.000\nBad cue\n"
+    assert _parse_vtt(source) == []
+
+
+def test_parse_words_preserves_word_spacing():
+    result = _parse_words([
+        {"word": "Hello", "start": 0.0, "end": 0.4},
+        {"word": " world", "start": 0.4, "end": 0.9},
+    ])
+    assert len(result) == 1
+    assert result[0]["text"] == "Hello world"
+
+
+def test_parse_words_discards_invalid_timestamps():
+    result = _parse_words([
+        {"word": "bad", "start": float("nan"), "end": 1.0},
+        {"word": "good", "start": 0.0, "end": 1.0},
+    ])
+    assert len(result) == 1
+    assert result[0]["text"] == "good"
