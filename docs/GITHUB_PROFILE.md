@@ -10,7 +10,7 @@ This file is the presentation checklist for the repository. The values below are
 
 **Website:**
 
-After publishing the prepared documentation site, use: `https://edris099.github.io/Anime-Subtitle/`. Until Pages is enabled and the first deployment completes, leave the Website field empty.
+The repository currently reports GitHub Pages enabled and deployed at `https://edris099.github.io/Anime-Subtitle/`. Confirm the URL loads before keeping it in the About section.
 
 **Suggested Topics:**
 
@@ -43,7 +43,7 @@ The repository metadata currently reports:
 | Issues | Enabled | Keep enabled; issue templates are provided. |
 | Projects | Enabled | Keep if you plan to manage the roadmap there. |
 | Wiki | Enabled | Optional. Documentation now lives in `docs/`; disable Wiki if you do not want two documentation locations. |
-| GitHub Pages | Disabled | Enable only after choosing a Pages source and reviewing published content. |
+| GitHub Pages | Enabled | Keep enabled; verify the published site after documentation changes. |
 | Discussions | Disabled | Optional; enable for community Q&A separate from bug reports. |
 | Downloads | Disabled | Keep disabled; use GitHub Releases when versioned builds exist. |
 | Pull requests | Enabled | Keep enabled for contributions. |
@@ -62,4 +62,4 @@ The repository metadata currently reports:
 
 The connected GitHub tools in this session can update repository files and read repository metadata, but they do not expose write actions for About metadata, topics, repository feature toggles, GitHub Pages, Wiki, or Discussions.
 
-Open [Repository Settings → General](https://github.com/edris099/Anime-Subtitle/settings) to set the Description and Topics and review feature toggles.\n\nTo publish the prepared site, open [Settings → Pages](https://github.com/edris099/Anime-Subtitle/settings/pages), choose **Deploy from a branch**, select branch `main` and folder `/docs`, then save. GitHub Pages will publish `docs/index.html` as the landing page. Add the Website URL to About only after the site is live.
+Open [Repository Settings → General](https://github.com/edris099/Anime-Subtitle/settings) to set the Description and Topics and review feature toggles.\n\nThe site deployment is already configured. Use [Settings → Pages](https://github.com/edris099/Anime-Subtitle/settings/pages) only when changing the publishing source or troubleshooting a failed deployment.
