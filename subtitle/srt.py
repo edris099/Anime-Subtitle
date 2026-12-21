@@ -113,7 +113,8 @@ def save_srt(segments: Iterable[Any], output_path: str | Path) -> Path:
         lines.append(text)
         lines.append("")
 
-    payload = "\n".join(lines)
+    # A trailing empty line separates the final cue from any later appended data.
+    payload = "\n".join(lines) + "\n"
 
     temp_path = destination.with_name(destination.name + ".tmp")
     try:
