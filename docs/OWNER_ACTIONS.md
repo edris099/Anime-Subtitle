@@ -22,7 +22,7 @@ These checks require a real Windows machine with FFmpeg installed:
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 python -m compileall -q .
 python -m pytest -q
 python main.py --help
