@@ -56,7 +56,7 @@ class TranscriptionWorker:
         self._thread = threading.Thread(
             target=self._run,
             name="AnimeSubtitleWorker",
-            daemon=True,
+            daemon=False,
         )
         self._thread.start()
 
