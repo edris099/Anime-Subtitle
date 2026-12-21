@@ -13,7 +13,7 @@ A Python application for generating subtitles from anime and video files using l
 
 ## Requirements
 
-- Python 3.10 or newer.
+- Python 3.11 or newer.
 - FFmpeg and FFprobe available on PATH.
 - For offline mode, enough RAM and disk space for the selected Whisper model.
 - For online mode, Cloudflare Workers AI credentials.

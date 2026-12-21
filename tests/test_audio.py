@@ -39,7 +39,7 @@ def test_extract_audio_from_video(tmp_path: Path):
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
             "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
             "-f", "lavfi", "-i", "color=c=black:s=320x240:d=2",
-            "-shortest", "-c:v", "libx264", "-c:a", "aac",
+            "-shortest", "-c:v", "mpeg4", "-c:a", "aac",
             str(video_path),
         ],
         check=True,
