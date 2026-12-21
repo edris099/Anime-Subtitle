@@ -1,13 +1,8 @@
-# Core runtime
+# Runtime dependencies
 faster-whisper>=1.0.0
-av>=18.1.1,<19  # faster-whisper 1.2.1 is not compatible with PyAV 19
+# faster-whisper 1.2.1 currently requires PyAV < 19 in this project.
+av>=18.1.1,<19
 requests>=2.31.0
 python-dotenv>=1.0.0
 keyring>=24.0.0
-
-# GUI
 customtkinter>=5.2.0
-
-# Testing
-pytest>=8.0.0
-pytest-mock>=3.12.0
