@@ -1,0 +1,113 @@
+"""Network-free tests for Cloudflare HTTP response handling."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from engines import cloudflare as cloudflare_module
+from engines.cloudflare import (
+    CloudflareAPIError,
+    CloudflareAuthenticationError,
+    CloudflareEngine,
+)
+
+
+class FakeResponse:
+    def __init__(self, status_code, payload):
+        self.status_code = status_code
+        self.ok = 200 <= status_code < 300
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+class FakeSession:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = 0
+        self.closed = False
+
+    def post(self, url, headers=None, data=None, timeout=None):
+        self.calls += 1
+        assert url.endswith("/@cf/openai/whisper")
+        assert headers["Authorization"] == "Bearer test-token"
+        assert data.read() == b"fake-audio"
+        return self.responses.pop(0)
+
+    def close(self):
+        self.closed = True
+
+
+def _configured_engine(monkeypatch, session):
+    monkeypatch.setattr(
+        cloudflare_module,
+        "get_credentials",
+        lambda: ("test-account", "test-token"),
+    )
+    return CloudflareEngine(timeout=5, session=session)
+
+
+def test_send_audio_returns_valid_cloudflare_result(tmp_path: Path, monkeypatch):
+    audio = tmp_path / "sample.wav"
+    audio.write_bytes(b"fake-audio")
+    response = FakeResponse(
+        200,
+        {"success": True, "result": {"text": "recognized speech", "vtt": "WEBVTT"}},
+    )
+    session = FakeSession([response])
+    engine = _configured_engine(monkeypatch, session)
+
+    result = engine._send_audio(audio)
+
+    assert result["text"] == "recognized speech"
+    assert session.calls == 1
+    engine.close()
+    assert session.closed is True
+
+
+def test_send_audio_maps_unauthorized_response_to_auth_error(tmp_path: Path, monkeypatch):
+    audio = tmp_path / "sample.wav"
+    audio.write_bytes(b"fake-audio")
+    response = FakeResponse(
+        401,
+        {"success": False, "errors": [{"message": "invalid token"}]},
+    )
+    engine = _configured_engine(monkeypatch, FakeSession([response]))
+
+    with pytest.raises(CloudflareAuthenticationError):
+        engine._send_audio(audio)
+
+
+def test_send_audio_preserves_rate_limit_status(tmp_path: Path, monkeypatch):
+    audio = tmp_path / "sample.wav"
+    audio.write_bytes(b"fake-audio")
+    response = FakeResponse(
+        429,
+        {"success": False, "errors": [{"message": "rate limited"}]},
+    )
+    engine = _configured_engine(monkeypatch, FakeSession([response]))
+
+    with pytest.raises(CloudflareAPIError) as error:
+        engine._send_audio(audio)
+
+    assert error.value.status_code == 429
+
+
+def test_send_audio_retries_transient_http_status(tmp_path: Path, monkeypatch):
+    audio = tmp_path / "sample.wav"
+    audio.write_bytes(b"fake-audio")
+    session = FakeSession([
+        FakeResponse(503, {"success": False, "errors": [{"message": "busy"}]}),
+        FakeResponse(200, {"success": True, "result": {"text": "ok"}}),
+    ])
+    engine = _configured_engine(monkeypatch, session)
+    monkeypatch.setattr(cloudflare_module, "TRANSIENT_RETRY_DELAYS", (0.0,))
+
+    result = engine._send_audio(audio)
+
+    assert result["text"] == "ok"
+    assert session.calls == 2
+    engine.close()

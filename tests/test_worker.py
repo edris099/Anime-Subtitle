@@ -1,0 +1,59 @@
+"""Tests for the GUI background worker event contract."""
+
+from __future__ import annotations
+
+from gui import worker as worker_module
+from gui.worker import TranscriptionWorker, WorkerConfig
+from core.exceptions import OperationCancelledError
+
+
+def _run_and_join(worker):
+    worker.start()
+    assert worker._thread is not None
+    worker._thread.join(timeout=5)
+    assert not worker.is_running()
+    return worker.drain()
+
+
+def test_worker_emits_progress_and_done_events(monkeypatch, tmp_path):
+    def fake_process_video(**kwargs):
+        kwargs["progress_callback"]("transcription", 1, 1)
+        return {"segments": [{"text": "hello"}], "output_path": "out.srt"}
+
+    monkeypatch.setattr(worker_module, "process_video", fake_process_video)
+    worker = TranscriptionWorker(WorkerConfig(video_path=str(tmp_path / "ep.mkv")))
+
+    events = _run_and_join(worker)
+
+    assert [event.kind for event in events] == ["progress", "done"]
+    assert events[-1].result["output_path"] == "out.srt"
+
+
+def test_worker_emits_cancelled_event(monkeypatch, tmp_path):
+    def fake_process_video(**kwargs):
+        raise OperationCancelledError("cancelled in test")
+
+    monkeypatch.setattr(worker_module, "process_video", fake_process_video)
+    worker = TranscriptionWorker(WorkerConfig(video_path=str(tmp_path / "ep.mkv")))
+
+    events = _run_and_join(worker)
+
+    assert len(events) == 1
+    assert events[0].kind == "cancelled"
+    assert events[0].message == "cancelled in test"
+
+
+def test_worker_emits_error_event(monkeypatch, tmp_path):
+    def fake_process_video(**kwargs):
+        raise ValueError("synthetic failure")
+
+    monkeypatch.setattr(worker_module, "process_video", fake_process_video)
+    worker = TranscriptionWorker(WorkerConfig(video_path=str(tmp_path / "ep.mkv")))
+
+    events = _run_and_join(worker)
+
+    assert len(events) == 1
+    assert events[0].kind == "error"
+    assert events[0].error_type == "ValueError"
+    assert "synthetic failure" in events[0].message
+    assert "ValueError" in events[0].traceback_text
