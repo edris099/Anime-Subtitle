@@ -20,7 +20,7 @@ This document records possible project directions. Items are ideas, not promises
 - [ ] Improve model/device selection and resource estimates.
 - [ ] Package a Windows desktop build.
 - [ ] Expand tests for long media and unusual containers.
-- [ ] Publish the documentation after GitHub Pages is configured.
+- [x] Publish the documentation site with GitHub Pages.
 
 ## Suggest an idea
 

@@ -198,6 +198,7 @@ The repository also includes a responsive documentation landing page in [docs/in
 - [Roadmap](docs/ROADMAP.md)
 - [Licensing status](docs/LICENSING.md)
 - [GitHub About and settings checklist](docs/GITHUB_PROFILE.md)
+- [Owner actions before release](docs/OWNER_ACTIONS.md)
 
 ## Project status
 

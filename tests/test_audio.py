@@ -95,25 +95,40 @@ def test_split_audio_rejects_bad_overlap(tmp_path: Path):
         )
 
 
-def test_split_audio_clears_stale_chunks(tmp_path: Path):
+def test_extract_audio_never_overwrites_existing_destination(tmp_path: Path):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"source placeholder")
+    destination = tmp_path / "out.wav"
+    original = b"user data that must be preserved"
+    destination.write_bytes(original)
+
+    with pytest.raises(FileExistsError):
+        audio_module.extract_audio(source, output_path=destination)
+
+    assert destination.read_bytes() == original
+
+
+def test_split_audio_uses_isolated_chunk_directories(tmp_path: Path):
     wav_path = _write_sine_wav(tmp_path / "sample.wav", duration=4.0)
+    previous_dir = tmp_path / f"{wav_path.stem}_chunks"
+    previous_dir.mkdir(parents=True, exist_ok=True)
+    stale = previous_dir / "chunk_999.wav"
+    stale.write_bytes(b"keep this unrelated file")
 
-    chunk_dir = tmp_path / f"{wav_path.stem}_chunks"
-    chunk_dir.mkdir(parents=True, exist_ok=True)
-    stale = chunk_dir / "chunk_999.wav"
-    stale.write_bytes(b"stale")
-
-    chunks = audio_module.split_audio(
-        wav_path,
-        chunk_length=3.0,
-        overlap=1.0,
-        output_dir=tmp_path,
+    first = audio_module.split_audio(
+        wav_path, chunk_length=3.0, overlap=1.0, output_dir=tmp_path
+    )
+    second = audio_module.split_audio(
+        wav_path, chunk_length=3.0, overlap=1.0, output_dir=tmp_path
     )
     try:
-        assert not stale.exists()
+        assert Path(first[0]["path"]).parent != Path(second[0]["path"]).parent
+        assert stale.read_bytes() == b"keep this unrelated file"
+        assert all(Path(chunk["path"]).exists() for chunk in first)
+        assert all(Path(chunk["path"]).exists() for chunk in second)
     finally:
-        audio_module.cleanup_chunks(chunks)
-
+        audio_module.cleanup_chunks(first)
+        audio_module.cleanup_chunks(second)
 
 def test_cleanup_chunks_is_safe_when_missing(tmp_path: Path):
     """cleanup_chunks must not raise for already-deleted files."""

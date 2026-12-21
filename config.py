@@ -52,13 +52,8 @@ def _env_float(name: str, default: float) -> float:
 # --------------------------------------------------------------------------- #
 
 OUTPUT_DIR = BASE_DIR / "outputs"
-OUTPUT_DIR.mkdir(exist_ok=True)
-
 LOG_DIR = OUTPUT_DIR / "logs"
-LOG_DIR.mkdir(exist_ok=True)
-
 TEMP_DIR = OUTPUT_DIR / "temp"
-TEMP_DIR.mkdir(exist_ok=True)
 
 
 # --------------------------------------------------------------------------- #
