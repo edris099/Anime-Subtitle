@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AnimeSubtitle turns anime and video audio into timestamped subtitles with offline Faster-Whisper or Cloudflare Workers AI.">
+  <meta name="theme-color" content="#111827">
+  <title>AnimeSubtitle — Video audio to subtitles</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="AnimeSubtitle home">
+      <span class="brand-mark" aria-hidden="true">≋</span>
+      <span>AnimeSubtitle</span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#features">Features</a>
+      <a href="#engines">Engines</a>
+      <a href="#quick-start">Quick start</a>
+      <a href="https://github.com/edris099/Anime-Subtitle/tree/main/docs">Documentation</a>
+      <a class="nav-cta" href="https://github.com/edris099/Anime-Subtitle">View on GitHub ↗</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">VIDEO → AUDIO → SUBTITLES</p>
+        <h1>Turn your videos into <span>timed subtitles.</span></h1>
+        <p class="hero-text">AnimeSubtitle extracts audio, processes long recordings in overlapping chunks, and creates subtitle files with local Faster-Whisper or Cloudflare Workers AI.</p>
+        <div class="hero-actions">
+          <a class="button primary" href="https://github.com/edris099/Anime-Subtitle#quick-start">Get started</a>
+          <a class="button secondary" href="https://github.com/edris099/Anime-Subtitle">Explore repository</a>
+        </div>
+        <div class="hero-tags">
+          <span>Offline transcription</span><span>Cloud transcription</span><span>SRT / WebVTT</span>
+        </div>
+      </div>
+      <div class="visual-card" aria-label="Illustration of audio waveform and subtitle output">
+        <div class="window-bar"><i></i><i></i><i></i><span>TRANSCRIPTION PREVIEW</span></div>
+        <div class="waveform" aria-hidden="true">
+          <b style="height:20%"></b><b style="height:48%"></b><b style="height:32%"></b><b style="height:76%"></b><b style="height:43%"></b><b style="height:92%"></b><b style="height:54%"></b><b style="height:30%"></b><b style="height:68%"></b><b style="height:42%"></b><b style="height:100%"></b><b style="height:58%"></b><b style="height:32%"></b><b style="height:77%"></b><b style="height:50%"></b><b style="height:88%"></b><b style="height:36%"></b><b style="height:64%"></b><b style="height:44%"></b><b style="height:84%"></b><b style="height:52%"></b><b style="height:25%"></b><b style="height:71%"></b><b style="height:39%"></b><b style="height:94%"></b>
+        </div>
+        <div class="timeline"><span></span></div>
+        <div class="caption">
+          <small>00:00:12,400 → 00:00:14,900</small>
+          <strong>Recognized dialogue appears here.</strong>
+          <span>Timestamped subtitle segment</span>
+        </div>
+        <div class="format-row"><span>SRT</span><span>WEBVTT</span><span>CHUNKED AUDIO</span></div>
+      </div>
+    </section>
+
+    <section class="metrics" aria-label="Project highlights">
+      <div><strong>2</strong><span>transcription engines</span></div>
+      <div><strong>4</strong><span>selectable offline languages</span></div>
+      <div><strong>2</strong><span>tested desktop platforms</span></div>
+      <div><strong>Python</strong><span>desktop + command line</span></div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="section-heading">
+        <p class="eyebrow">CAPABILITIES</p>
+        <h2>Everything around the transcription step.</h2>
+        <p>Audio preparation, chunk management, recognition, review signals, and subtitle export in one workflow.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature"><span class="feature-icon">◉</span><h3>Audio extraction</h3><p>FFmpeg extracts mono 16 kHz WAV audio and prepares it for recognition.</p></article>
+        <article class="feature"><span class="feature-icon">⌁</span><h3>Overlapping chunks</h3><p>Long videos are split into manageable pieces with shared audio around boundaries.</p></article>
+        <article class="feature"><span class="feature-icon">✧</span><h3>Quality review</h3><p>Offline diagnostics flag suspicious segments so they can be checked against the source.</p></article>
+        <article class="feature"><span class="feature-icon">▤</span><h3>Subtitle output</h3><p>Create SRT files from video runs, with a WebVTT writer available in the subtitle package.</p></article>
+        <article class="feature"><span class="feature-icon">◌</span><h3>Desktop and CLI</h3><p>Use the GUI for interactive work or the command line for repeatable jobs.</p></article>
+        <article class="feature"><span class="feature-icon">⏵</span><h3>Progress and cancel</h3><p>Follow progress and cancel long-running audio operations.</p></article>
+      </div>
+    </section>
+
+    <section id="engines" class="section engine-section">
+      <div class="section-heading">
+        <p class="eyebrow">CHOOSE YOUR WORKFLOW</p>
+        <h2>Two ways to transcribe.</h2>
+      </div>
+      <div class="engine-grid">
+        <article class="engine-card">
+          <div class="engine-label">LOCAL PROCESSING</div>
+          <h3>Faster-Whisper</h3>
+          <p>Run recognition on your own computer. Select a model and choose automatic detection or one of the currently supported language options.</p>
+          <ul><li>Models: tiny, base, small, medium, large-v3</li><li>Languages: Chinese, Japanese, English, Persian</li><li>Works without a live Cloudflare request</li></ul>
+        </article>
+        <article class="engine-card cloud">
+          <div class="engine-label">CLOUD PROCESSING</div>
+          <h3>Cloudflare Workers AI</h3>
+          <p>Send audio chunks to Cloudflare's hosted Whisper endpoint using your own account credentials.</p>
+          <ul><li>Automatic language detection</li><li>Credentials via operating system keyring</li><li>Requires network access and valid Workers AI permissions</li></ul>
+        </article>
+      </div>
+      <p class="note">Language options above describe the current application interface. They are not a limit on the full language capability of the underlying Whisper models.</p>
+    </section>
+
+    <section id="quick-start" class="section quick-section">
+      <div class="section-heading">
+        <p class="eyebrow">START IN MINUTES</p>
+        <h2>Get AnimeSubtitle running.</h2>
+        <p>Install Python and FFmpeg, prepare the environment, then launch the desktop interface.</p>
+      </div>
+      <div class="quick-grid">
+        <div class="steps">
+          <div class="step"><span>01</span><div><h3>Install prerequisites</h3><p>Python 3.11+ and FFmpeg/FFprobe on PATH.</p></div></div>
+          <div class="step"><span>02</span><div><h3>Install dependencies</h3><p>Create a virtual environment and install the requirements.</p></div></div>
+          <div class="step"><span>03</span><div><h3>Launch the GUI</h3><p>Select a video and choose an engine.</p></div></div>
+        </div>
+        <div class="code-card">
+          <div class="code-title"><span>TERMINAL</span><span>PYTHON</span></div>
+          <pre><code>python -m venv .venv
+
+# Activate the environment
+# Windows:
+.\.venv\Scripts\Activate.ps1
+# Linux:
+source .venv/bin/activate
+
+python -m pip install -r requirements.txt
+python main.py --gui</code></pre>
+          <a href="https://github.com/edris099/Anime-Subtitle/blob/main/docs/GETTING_STARTED.md">Full installation guide ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <p class="eyebrow">OPEN SOURCE REPOSITORY</p>
+      <h2>Explore the code, report a bug, or suggest an improvement.</h2>
+      <p>Read the guides and use the issue templates to share reproducible feedback.</p>
+      <a class="button primary" href="https://github.com/edris099/Anime-Subtitle">Open AnimeSubtitle on GitHub ↗</a>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <a class="brand" href="./"><span class="brand-mark">≋</span><span>AnimeSubtitle</span></a>
+    <span>Built with Python · Faster-Whisper · FFmpeg · Cloudflare Workers AI</span>
+  </footer>
+</body>
+</html>
