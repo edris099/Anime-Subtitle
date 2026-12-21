@@ -245,13 +245,21 @@ def process_video(
 
     notify("audio_chunking", 0, 0)
     check_cancel("audio chunking")
-    with tracker.measure("audio_chunking"):
-        chunks = split_audio(
-            audio_path,
-            chunk_length=float(chunk_length),
-            overlap=float(overlap),
-            should_cancel=should_cancel,
-        )
+    try:
+        with tracker.measure("audio_chunking"):
+            chunks = split_audio(
+                audio_path,
+                chunk_length=float(chunk_length),
+                overlap=float(overlap),
+                should_cancel=should_cancel,
+            )
+    finally:
+        # The chunks are independent WAVs; the extracted intermediate is no
+        # longer needed after splitting (also clean it when splitting fails).
+        try:
+            audio_path.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove temporary extracted audio: %s", audio_path.name)
     if not chunks:
         raise RuntimeError("Audio splitting produced no chunks.")
     logger.info("Audio split into %d chunks", len(chunks))
