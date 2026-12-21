@@ -172,6 +172,7 @@ class MainWindow(ctk.CTk):
         self._worker: TranscriptionWorker | None = None
         self._poll_job: str | None = None
         self._last_result: dict[str, Any] | None = None
+        self._closing = False
 
         # StringVars
         self._video_var = ctk.StringVar()
@@ -597,21 +598,40 @@ class MainWindow(ctk.CTk):
     # ------------------------------------------------------------------ #
 
     def _on_close(self) -> None:
+        if self._closing:
+            return
+
         if self._worker and self._worker.is_running():
             if not messagebox.askyesno(
                 "Quit",
-                "A transcription is running. Cancel and quit?",
+                "A transcription is running. Cancel it and close when it stops?",
             ):
                 return
+            self._closing = True
+            self._status_var.set("Cancelling… waiting for the current operation to stop.")
             self._worker.cancel()
+            self.after(_POLL_INTERVAL_MS, self._wait_for_worker_shutdown)
+            return
 
+        self._finalize_close()
+
+    def _wait_for_worker_shutdown(self) -> None:
+        """Keep Tk alive until the worker has observed cancellation and exited."""
+        if self._worker and self._worker.is_running():
+            self.after(_POLL_INTERVAL_MS, self._wait_for_worker_shutdown)
+            return
+
+        if self._worker and self._worker._thread is not None:
+            self._worker._thread.join(timeout=0)
+        self._finalize_close()
+
+    def _finalize_close(self) -> None:
         if self._poll_job is not None:
             try:
                 self.after_cancel(self._poll_job)
             except Exception:
                 pass
             self._poll_job = None
-
         self.destroy()
 
 
