@@ -190,7 +190,7 @@ CI does not make a live Cloudflare API request or measure recognition quality on
 
 ## Documentation
 
-- [Getting started](docs/GETTING_STARTED.md)
+The repository also includes a responsive documentation landing page in [docs/index.html](docs/index.html). It can be published as a website after GitHub Pages is enabled; see the [GitHub settings checklist](docs/GITHUB_PROFILE.md).\n\n- [Getting started](docs/GETTING_STARTED.md)
 - [User guide](docs/USER_GUIDE.md)
 - [Configuration reference](docs/CONFIGURATION.md)
 - [Architecture](docs/ARCHITECTURE.md)
