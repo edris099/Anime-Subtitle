@@ -382,6 +382,7 @@ def split_audio(
 
     parent = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     parent = parent.expanduser().resolve()
+    parent.mkdir(parents=True, exist_ok=True)
     # Every invocation owns a unique directory. Never clear another run's
     # chunks, even when two jobs process files with the same basename.
     chunk_dir = Path(
