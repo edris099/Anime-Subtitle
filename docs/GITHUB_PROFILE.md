@@ -10,7 +10,7 @@ This file is the presentation checklist for the repository. The values below are
 
 **Website:**
 
-Leave empty until a real documentation site is published. GitHub Pages is currently disabled, so do not enter a placeholder URL.
+After publishing the prepared documentation site, use: `https://edris099.github.io/Anime-Subtitle/`. Until Pages is enabled and the first deployment completes, leave the Website field empty.
 
 **Suggested Topics:**
 
@@ -62,4 +62,4 @@ The repository metadata currently reports:
 
 The connected GitHub tools in this session can update repository files and read repository metadata, but they do not expose write actions for About metadata, topics, repository feature toggles, GitHub Pages, Wiki, or Discussions.
 
-Open [Repository Settings → General](https://github.com/edris099/Anime-Subtitle/settings) to set the Description and Topics and review feature toggles.
+Open [Repository Settings → General](https://github.com/edris099/Anime-Subtitle/settings) to set the Description and Topics and review feature toggles.\n\nTo publish the prepared site, open [Settings → Pages](https://github.com/edris099/Anime-Subtitle/settings/pages), choose **Deploy from a branch**, select branch `main` and folder `/docs`, then save. GitHub Pages will publish `docs/index.html` as the landing page. Add the Website URL to About only after the site is live.
