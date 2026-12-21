@@ -26,6 +26,7 @@ class TranscriptionEngine(ABC):
         self,
         audio_path: Path,
         language: str | None = None,
+        should_cancel: Callable[[], bool] | None = None,
     ) -> TranscriptionResult:
         """Transcribe audio into timestamped segments."""
         raise NotImplementedError

@@ -378,6 +378,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("video", nargs="?", help="Path to the source video file.")
     parser.add_argument(
+        "--gui",
+        action="store_true",
+        help="Launch the graphical user interface.",
+    )
+    parser.add_argument(
         "--engine",
         choices=SUPPORTED_ENGINES,
         help="Transcription engine: offline or cloudflare.",
@@ -510,6 +515,12 @@ def main(argv: list[str] | None = None) -> int:
     _check_config_or_warn()
 
     try:
+        if args.gui:
+            from gui.interface import run_gui
+
+            run_gui()
+            return 0
+
         video_path = args.video
         if not video_path:
             video_path = input("مسیر فایل ویدیو: ").strip().strip('"')

@@ -71,3 +71,22 @@ def test_pipeline_honors_cancellation_before_engine_call():
         TranscriptionPipeline(engine).run([], should_cancel=lambda: True)
 
     assert engine.received is None
+
+
+
+def test_pipeline_rejects_non_finite_timestamp():
+    engine = FakeEngine({
+        "segments": [{"start": float("nan"), "end": 2, "text": "invalid"}],
+    })
+
+    with pytest.raises(TranscriptionError):
+        TranscriptionPipeline(engine).run([])
+
+
+def test_pipeline_rejects_non_string_text():
+    engine = FakeEngine({
+        "segments": [{"start": 0, "end": 1, "text": 123}],
+    })
+
+    with pytest.raises(TranscriptionError):
+        TranscriptionPipeline(engine).run([])

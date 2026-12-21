@@ -18,6 +18,7 @@ The interface never blocks on I/O: all transcription work happens on
 
 from __future__ import annotations
 
+import math
 import threading
 from pathlib import Path
 from tkinter import filedialog, messagebox
@@ -428,14 +429,20 @@ class MainWindow(ctk.CTk):
         try:
             chunk_length = float(self._chunk_var.get())
             overlap = float(self._overlap_var.get())
-        except ValueError:
+        except (ValueError, OverflowError):
             messagebox.showerror(
                 "Invalid chunk settings",
                 "Chunk length and overlap must be numeric values.",
             )
             return None
 
-        if chunk_length <= 0 or overlap < 0 or overlap >= chunk_length:
+        if (
+            not math.isfinite(chunk_length)
+            or not math.isfinite(overlap)
+            or chunk_length <= 0
+            or overlap < 0
+            or overlap >= chunk_length
+        ):
             messagebox.showerror(
                 "Invalid chunk settings",
                 "Chunk length must be positive, overlap non-negative, "

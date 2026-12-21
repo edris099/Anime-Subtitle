@@ -8,6 +8,7 @@ environment variables first, then fall back to safe defaults, so both a
 
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 
@@ -140,11 +141,27 @@ def validate_config() -> list[str]:
             "Expected 8000–192000 Hz."
         )
 
-    if DEFAULT_CHUNK_LENGTH_SECONDS <= 0:
-        problems.append("CHUNK_LENGTH_SECONDS must be positive.")
-    if DEFAULT_OVERLAP_SECONDS < 0:
-        problems.append("OVERLAP_SECONDS must be non-negative.")
-    if DEFAULT_OVERLAP_SECONDS >= DEFAULT_CHUNK_LENGTH_SECONDS:
-        problems.append("OVERLAP_SECONDS must be smaller than CHUNK_LENGTH_SECONDS.")
+    if (
+        not math.isfinite(DEFAULT_CHUNK_LENGTH_SECONDS)
+        or DEFAULT_CHUNK_LENGTH_SECONDS <= 0
+    ):
+        problems.append(
+            "CHUNK_LENGTH_SECONDS must be finite and positive."
+        )
+    if (
+        not math.isfinite(DEFAULT_OVERLAP_SECONDS)
+        or DEFAULT_OVERLAP_SECONDS < 0
+    ):
+        problems.append(
+            "OVERLAP_SECONDS must be finite and non-negative."
+        )
+    if (
+        math.isfinite(DEFAULT_CHUNK_LENGTH_SECONDS)
+        and math.isfinite(DEFAULT_OVERLAP_SECONDS)
+        and DEFAULT_OVERLAP_SECONDS >= DEFAULT_CHUNK_LENGTH_SECONDS
+    ):
+        problems.append(
+            "OVERLAP_SECONDS must be smaller than CHUNK_LENGTH_SECONDS."
+        )
 
     return problems
