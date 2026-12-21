@@ -1,0 +1,135 @@
+"""Background worker for the GUI."""
+
+from __future__ import annotations
+
+import queue
+import threading
+import traceback
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from core.exceptions import OperationCancelledError
+from main import process_video
+from utils.logger import get_logger
+
+_logger = get_logger("gui.worker")
+
+
+@dataclass
+class WorkerEvent:
+    kind: str  # "progress" | "done" | "error" | "cancelled"
+    stage: str = ""
+    current: int = 0
+    total: int = 0
+    message: str = ""
+    result: dict[str, Any] | None = None
+    error_type: str = ""
+    traceback_text: str = ""
+
+
+@dataclass
+class WorkerConfig:
+    video_path: str
+    engine_name: str = "offline"
+    model_size: str = "small"
+    language: str | None = None
+    initial_prompt: str | None = None
+    chunk_length: float = 30.0
+    overlap: float = 3.0
+    output_dir: str | None = None
+
+
+class TranscriptionWorker:
+    def __init__(self, config: WorkerConfig) -> None:
+        self.config = config
+        self._thread: threading.Thread | None = None
+        self._cancel_event = threading.Event()
+        self._queue: queue.Queue[WorkerEvent] = queue.Queue()
+        self._started = False
+
+    def start(self) -> None:
+        if self._started and self._thread and self._thread.is_alive():
+            return
+        self._started = True
+        self._cancel_event.clear()
+        self._thread = threading.Thread(
+            target=self._run,
+            name="AnimeSubtitleWorker",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def cancel(self) -> None:
+        self._cancel_event.set()
+
+    def is_running(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
+    def is_cancelled(self) -> bool:
+        return self._cancel_event.is_set()
+
+    def drain(self) -> list[WorkerEvent]:
+        events: list[WorkerEvent] = []
+        while True:
+            try:
+                events.append(self._queue.get_nowait())
+            except queue.Empty:
+                return events
+
+    def _emit(self, event: WorkerEvent) -> None:
+        self._queue.put(event)
+
+    def _progress(self, stage: str, current: int, total: int) -> None:
+        self._emit(WorkerEvent(kind="progress", stage=stage, current=current, total=total))
+
+    def _run(self) -> None:
+        cfg = self.config
+        try:
+            _logger.info(
+                "Starting transcription: engine=%s model=%s language=%s video=%s",
+                cfg.engine_name,
+                cfg.model_size,
+                cfg.language or "auto",
+                Path(cfg.video_path).name,
+            )
+
+            result = process_video(
+                video_path=cfg.video_path,
+                engine_name=cfg.engine_name,
+                model_size=cfg.model_size,
+                language=cfg.language,
+                initial_prompt=cfg.initial_prompt,
+                chunk_length=cfg.chunk_length,
+                overlap=cfg.overlap,
+                output_dir=cfg.output_dir,
+                progress_callback=self._progress,
+                should_cancel=self._cancel_event.is_set,
+            )
+
+            if self._cancel_event.is_set():
+                self._emit(WorkerEvent(
+                    kind="cancelled",
+                    message="Operation cancelled by the user.",
+                ))
+                return
+
+            _logger.info(
+                "Transcription finished: %d segments → %s",
+                len(result.get("segments", [])),
+                result.get("output_path"),
+            )
+            self._emit(WorkerEvent(kind="done", result=result))
+
+        except OperationCancelledError as exc:
+            _logger.info("Cancelled: %s", exc)
+            self._emit(WorkerEvent(kind="cancelled", message=str(exc)))
+        except Exception as exc:  # noqa: BLE001
+            tb = traceback.format_exc()
+            _logger.error("Transcription failed: %s\n%s", exc, tb)
+            self._emit(WorkerEvent(
+                kind="error",
+                message=str(exc),
+                error_type=type(exc).__name__,
+                traceback_text=tb,
+            ))

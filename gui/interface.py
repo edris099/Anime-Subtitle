@@ -1,0 +1,620 @@
+"""Main application window.
+
+Layout (top to bottom):
+
+* Header with the application title and theme toggle.
+* Settings panel: video picker, engine/model/language selectors, chunk and
+  overlap inputs, Cloudflare credentials button, output directory picker.
+* Action bar: Start / Cancel buttons and a status label.
+* Progress bar with a stage label.
+* Results panel: tabbed view showing generated segments and quality flags,
+  plus the path of the exported SRT file.
+* Log panel: live tail of the in-memory logger.
+
+The interface never blocks on I/O: all transcription work happens on
+``TranscriptionWorker`` and the Tk main loop drains its event queue through
+``after``.
+"""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+from tkinter import filedialog, messagebox
+from typing import Any
+
+import customtkinter as ctk
+
+from config import (
+    DEFAULT_CHUNK_LENGTH_SECONDS,
+    DEFAULT_LANGUAGE,
+    DEFAULT_MODEL,
+    DEFAULT_OVERLAP_SECONDS,
+    GUI_MIN_HEIGHT,
+    GUI_MIN_WIDTH,
+    GUI_WINDOW_TITLE,
+    LANGUAGE_LABELS,
+    OUTPUT_DIR,
+    SUPPORTED_LANGUAGES,
+    validate_config,
+)
+from gui.styles import (
+    FONT_BODY,
+    FONT_BUTTON,
+    FONT_MONO,
+    FONT_SMALL,
+    FONT_SUBTITLE,
+    FONT_TITLE,
+    PAD_LG,
+    PAD_MD,
+    PAD_SM,
+    PAD_XS,
+    RADIUS_MD,
+    apply_theme,
+    color,
+)
+from gui.worker import TranscriptionWorker, WorkerConfig
+from utils.logger import get_logger, get_recent_logs, setup_logging
+from utils.security import (
+    delete_credentials,
+    get_credential_source,
+    has_credentials,
+    save_credentials,
+)
+
+_logger = get_logger("gui.interface")
+
+_POLL_INTERVAL_MS = 100
+
+
+class CredentialsDialog(ctk.CTkToplevel):
+    """Modal dialog for managing Cloudflare credentials."""
+
+    def __init__(self, parent: ctk.CTk) -> None:
+        super().__init__(parent)
+        self.title("Cloudflare Credentials")
+        self.geometry("480x260")
+        self.resizable(False, False)
+        self.transient(parent)
+        self.grab_set()
+
+        self._account_var = ctk.StringVar()
+        self._token_var = ctk.StringVar()
+
+        ctk.CTkLabel(
+            self,
+            text="Cloudflare Workers AI credentials",
+            font=FONT_SUBTITLE,
+            text_color=color("text"),
+        ).pack(pady=(PAD_LG, PAD_SM))
+
+        form = ctk.CTkFrame(self, fg_color="transparent")
+        form.pack(fill="x", padx=PAD_LG)
+
+        ctk.CTkLabel(form, text="Account ID", font=FONT_SMALL,
+                     text_color=color("muted")).grid(row=0, column=0, sticky="w", pady=PAD_XS)
+        ctk.CTkEntry(form, textvariable=self._account_var, width=360).grid(
+            row=0, column=1, sticky="ew", padx=(PAD_SM, 0), pady=PAD_XS
+        )
+
+        ctk.CTkLabel(form, text="API Token", font=FONT_SMALL,
+                     text_color=color("muted")).grid(row=1, column=0, sticky="w", pady=PAD_XS)
+        ctk.CTkEntry(form, textvariable=self._token_var, show="•", width=360).grid(
+            row=1, column=1, sticky="ew", padx=(PAD_SM, 0), pady=PAD_XS
+        )
+
+        form.grid_columnconfigure(1, weight=1)
+
+        self._status_label = ctk.CTkLabel(
+            self, text="", font=FONT_SMALL, text_color=color("muted")
+        )
+        self._status_label.pack(pady=(PAD_SM, 0))
+
+        buttons = ctk.CTkFrame(self, fg_color="transparent")
+        buttons.pack(pady=PAD_MD)
+
+        ctk.CTkButton(buttons, text="Save", width=100, command=self._on_save).pack(
+            side="left", padx=PAD_XS
+        )
+        ctk.CTkButton(
+            buttons, text="Delete", width=100, fg_color=color("error"),
+            hover_color="#b91c1c", command=self._on_delete
+        ).pack(side="left", padx=PAD_XS)
+        ctk.CTkButton(
+            buttons, text="Close", width=100, fg_color="transparent",
+            border_width=1, text_color=color("text"), command=self.destroy
+        ).pack(side="left", padx=PAD_XS)
+
+        self._refresh_status()
+
+    def _refresh_status(self) -> None:
+        source = get_credential_source()
+        if source == "none":
+            self._status_label.configure(
+                text="No credentials stored.", text_color=color("warning")
+            )
+        else:
+            self._status_label.configure(
+                text=f"Credentials source: {source}", text_color=color("success")
+            )
+
+    def _on_save(self) -> None:
+        try:
+            save_credentials(self._account_var.get(), self._token_var.get())
+        except Exception as exc:
+            messagebox.showerror("Error", str(exc), parent=self)
+            return
+        self._account_var.set("")
+        self._token_var.set("")
+        self._refresh_status()
+
+    def _on_delete(self) -> None:
+        try:
+            delete_credentials()
+        except Exception as exc:
+            messagebox.showerror("Error", str(exc), parent=self)
+            return
+        self._refresh_status()
+
+
+class MainWindow(ctk.CTk):
+    """Top-level application window."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        apply_theme()
+
+        self.title(GUI_WINDOW_TITLE)
+        self.geometry(f"{GUI_MIN_WIDTH}x{GUI_MIN_HEIGHT}")
+        self.minsize(GUI_MIN_WIDTH, GUI_MIN_HEIGHT)
+
+        self._worker: TranscriptionWorker | None = None
+        self._poll_job: str | None = None
+        self._last_result: dict[str, Any] | None = None
+
+        # StringVars
+        self._video_var = ctk.StringVar()
+        self._output_dir_var = ctk.StringVar(value=str(OUTPUT_DIR))
+        self._engine_var = ctk.StringVar(value="offline")
+        self._model_var = ctk.StringVar(value=DEFAULT_MODEL)
+        self._language_var = ctk.StringVar(value="auto")
+        self._chunk_var = ctk.StringVar(value=f"{DEFAULT_CHUNK_LENGTH_SECONDS:g}")
+        self._overlap_var = ctk.StringVar(value=f"{DEFAULT_OVERLAP_SECONDS:g}")
+        self._status_var = ctk.StringVar(value="Ready.")
+        self._progress_stage_var = ctk.StringVar(value="")
+
+        self._build_layout()
+        self._refresh_engine_dependent_state()
+
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self._poll_queue()
+
+    # ------------------------------------------------------------------ #
+    # Layout
+    # ------------------------------------------------------------------ #
+
+    def _build_layout(self) -> None:
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(3, weight=1)  # results
+
+        # Header
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.grid(row=0, column=0, sticky="ew", padx=PAD_LG, pady=(PAD_LG, PAD_SM))
+        header.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            header, text="AnimeSubtitle", font=FONT_TITLE, text_color=color("text")
+        ).grid(row=0, column=0, sticky="w")
+
+        ctk.CTkButton(
+            header, text="Credentials", width=120, height=32,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._open_credentials,
+        ).grid(row=0, column=1, padx=(PAD_SM, 0))
+
+        ctk.CTkButton(
+            header, text="Log", width=80, height=32,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._toggle_log,
+        ).grid(row=0, column=2, padx=(PAD_SM, 0))
+
+        # Settings panel
+        settings = ctk.CTkFrame(self, fg_color=color("panel"), corner_radius=RADIUS_MD)
+        settings.grid(row=1, column=0, sticky="ew", padx=PAD_LG, pady=PAD_SM)
+        settings.grid_columnconfigure(1, weight=1)
+        settings.grid_columnconfigure(3, weight=1)
+
+        self._build_settings_row(settings)
+
+        # Action bar
+        actions = ctk.CTkFrame(self, fg_color="transparent")
+        actions.grid(row=2, column=0, sticky="ew", padx=PAD_LG, pady=(PAD_SM, 0))
+        actions.grid_columnconfigure(0, weight=1)
+
+        self._start_button = ctk.CTkButton(
+            actions, text="Start", width=140, height=40, font=FONT_BUTTON,
+            command=self._on_start,
+        )
+        self._start_button.grid(row=0, column=0, sticky="e", padx=(0, PAD_SM))
+
+        self._cancel_button = ctk.CTkButton(
+            actions, text="Cancel", width=120, height=40, font=FONT_BUTTON,
+            fg_color=color("error"), hover_color="#b91c1c",
+            command=self._on_cancel, state="disabled",
+        )
+        self._cancel_button.grid(row=0, column=1, sticky="e")
+
+        # Progress
+        progress_frame = ctk.CTkFrame(actions, fg_color="transparent")
+        progress_frame.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(PAD_SM, 0))
+        progress_frame.grid_columnconfigure(0, weight=1)
+
+        self._progress_bar = ctk.CTkProgressBar(progress_frame, height=10)
+        self._progress_bar.grid(row=0, column=0, sticky="ew", pady=(0, PAD_XS))
+        self._progress_bar.set(0)
+
+        ctk.CTkLabel(
+            progress_frame, textvariable=self._status_var, font=FONT_SMALL,
+            text_color=color("muted"), anchor="w",
+        ).grid(row=1, column=0, sticky="w")
+
+        # Results
+        self._results_frame = ctk.CTkFrame(
+            self, fg_color=color("panel"), corner_radius=RADIUS_MD
+        )
+        self._results_frame.grid(row=3, column=0, sticky="nsew", padx=PAD_LG, pady=PAD_SM)
+        self._results_frame.grid_columnconfigure(0, weight=1)
+        self._results_frame.grid_rowconfigure(1, weight=1)
+
+        ctk.CTkLabel(
+            self._results_frame, text="Results", font=FONT_SUBTITLE,
+            text_color=color("text"),
+        ).grid(row=0, column=0, sticky="w", padx=PAD_MD, pady=(PAD_MD, PAD_SM))
+
+        self._results_text = ctk.CTkTextbox(
+            self._results_frame, font=FONT_MONO, wrap="word",
+        )
+        self._results_text.grid(row=1, column=0, sticky="nsew", padx=PAD_MD, pady=(0, PAD_MD))
+        self._results_text.configure(state="disabled")
+
+        # Log (hidden by default)
+        self._log_frame = ctk.CTkFrame(self, fg_color=color("panel"), corner_radius=RADIUS_MD)
+        self._log_text = ctk.CTkTextbox(self._log_frame, font=FONT_MONO, wrap="word")
+        self._log_text.pack(fill="both", expand=True, padx=PAD_MD, pady=PAD_MD)
+        self._log_text.configure(state="disabled")
+        self._log_visible = False
+
+    def _build_settings_row(self, parent: ctk.CTkFrame) -> None:
+        # Video row
+        ctk.CTkLabel(parent, text="Video", font=FONT_SMALL,
+                     text_color=color("muted")).grid(
+            row=0, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(PAD_MD, PAD_XS)
+        )
+        ctk.CTkEntry(parent, textvariable=self._video_var, font=FONT_BODY).grid(
+            row=0, column=1, columnspan=3, sticky="ew", pady=(PAD_MD, PAD_XS)
+        )
+        ctk.CTkButton(parent, text="Browse", width=80, command=self._browse_video).grid(
+            row=0, column=4, padx=(PAD_SM, PAD_MD), pady=(PAD_MD, PAD_XS)
+        )
+
+        # Engine row
+        ctk.CTkLabel(parent, text="Engine", font=FONT_SMALL,
+                     text_color=color("muted")).grid(
+            row=1, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=PAD_XS
+        )
+        engine_menu = ctk.CTkOptionMenu(
+            parent, variable=self._engine_var, values=["offline", "cloudflare"],
+            command=lambda _v: self._refresh_engine_dependent_state(),
+        )
+        engine_menu.grid(row=1, column=1, sticky="ew", pady=PAD_XS)
+
+        ctk.CTkLabel(parent, text="Language", font=FONT_SMALL,
+                     text_color=color("muted")).grid(
+            row=1, column=2, sticky="w", padx=(PAD_MD, PAD_SM), pady=PAD_XS
+        )
+        self._language_menu = ctk.CTkOptionMenu(
+            parent, variable=self._language_var,
+            values=["auto"] + list(SUPPORTED_LANGUAGES),
+        )
+        self._language_menu.grid(row=1, column=3, sticky="ew", padx=(0, PAD_MD), pady=PAD_XS)
+
+        # Model / chunk / overlap
+        ctk.CTkLabel(parent, text="Model", font=FONT_SMALL,
+                     text_color=color("muted")).grid(
+            row=2, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=PAD_XS
+        )
+        self._model_menu = ctk.CTkOptionMenu(
+            parent, variable=self._model_var,
+            values=["tiny", "base", "small", "medium", "large-v3"],
+        )
+        self._model_menu.grid(row=2, column=1, sticky="ew", pady=PAD_XS)
+
+        ctk.CTkLabel(parent, text="Chunk / Overlap", font=FONT_SMALL,
+                     text_color=color("muted")).grid(
+            row=2, column=2, sticky="w", padx=(PAD_MD, PAD_SM), pady=PAD_XS
+        )
+        chunk_row = ctk.CTkFrame(parent, fg_color="transparent")
+        chunk_row.grid(row=2, column=3, sticky="ew", padx=(0, PAD_MD), pady=PAD_XS)
+        ctk.CTkEntry(chunk_row, textvariable=self._chunk_var, width=70).pack(
+            side="left", padx=(0, PAD_SM)
+        )
+        ctk.CTkEntry(chunk_row, textvariable=self._overlap_var, width=70).pack(side="left")
+
+        # Output row
+        ctk.CTkLabel(parent, text="Output", font=FONT_SMALL,
+                     text_color=color("muted")).grid(
+            row=3, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(PAD_XS, PAD_MD)
+        )
+        ctk.CTkEntry(parent, textvariable=self._output_dir_var, font=FONT_BODY).grid(
+            row=3, column=1, columnspan=3, sticky="ew", pady=(PAD_XS, PAD_MD)
+        )
+        ctk.CTkButton(parent, text="Browse", width=80, command=self._browse_output).grid(
+            row=3, column=4, padx=(PAD_SM, PAD_MD), pady=(PAD_XS, PAD_MD)
+        )
+
+    # ------------------------------------------------------------------ #
+    # Settings helpers
+    # ------------------------------------------------------------------ #
+
+    def _refresh_engine_dependent_state(self) -> None:
+        engine = self._engine_var.get()
+        offline = engine == "offline"
+
+        state = "normal" if offline else "disabled"
+        self._model_menu.configure(state=state)
+        self._language_menu.configure(state=state)
+
+        if not offline and self._language_var.get() != "auto":
+            self._language_var.set("auto")
+
+    def _browse_video(self) -> None:
+        path = filedialog.askopenfilename(
+            title="Select video",
+            filetypes=[
+                ("Video files", "*.mp4 *.mkv *.avi *.mov *.webm *.m4v *.ts"),
+                ("All files", "*.*"),
+            ],
+        )
+        if path:
+            self._video_var.set(path)
+
+    def _browse_output(self) -> None:
+        directory = filedialog.askdirectory(title="Select output directory")
+        if directory:
+            self._output_dir_var.set(directory)
+
+    def _open_credentials(self) -> None:
+        CredentialsDialog(self)
+
+    def _toggle_log(self) -> None:
+        self._log_visible = not self._log_visible
+        if self._log_visible:
+            self._log_frame.grid(row=4, column=0, sticky="nsew", padx=PAD_LG, pady=PAD_SM)
+            self.grid_rowconfigure(4, weight=1)
+            self._refresh_log_text()
+        else:
+            self._log_frame.grid_remove()
+            self.grid_rowconfigure(4, weight=0)
+
+    def _refresh_log_text(self) -> None:
+        self._log_text.configure(state="normal")
+        self._log_text.delete("1.0", "end")
+        for line in get_recent_logs(300):
+            self._log_text.insert("end", line + "\n")
+        self._log_text.see("end")
+        self._log_text.configure(state="disabled")
+
+    # ------------------------------------------------------------------ #
+    # Start / cancel
+    # ------------------------------------------------------------------ #
+
+    def _validate_inputs(self) -> WorkerConfig | None:
+        video = self._video_var.get().strip()
+        if not video:
+            messagebox.showwarning("Missing video", "Please select a video file.")
+            return None
+        if not Path(video).is_file():
+            messagebox.showerror("Video not found", f"File does not exist:\n{video}")
+            return None
+
+        engine = self._engine_var.get()
+        if engine == "cloudflare" and not has_credentials():
+            messagebox.showwarning(
+                "Cloudflare credentials missing",
+                "Please save Cloudflare credentials before using the cloud engine.",
+            )
+            return None
+
+        try:
+            chunk_length = float(self._chunk_var.get())
+            overlap = float(self._overlap_var.get())
+        except ValueError:
+            messagebox.showerror(
+                "Invalid chunk settings",
+                "Chunk length and overlap must be numeric values.",
+            )
+            return None
+
+        if chunk_length <= 0 or overlap < 0 or overlap >= chunk_length:
+            messagebox.showerror(
+                "Invalid chunk settings",
+                "Chunk length must be positive, overlap non-negative, "
+                "and smaller than chunk length.",
+            )
+            return None
+
+        language_value = self._language_var.get()
+        language = None if language_value == "auto" else language_value
+        if engine == "cloudflare":
+            language = None
+
+        return WorkerConfig(
+            video_path=video,
+            engine_name=engine,
+            model_size=self._model_var.get(),
+            language=language,
+            chunk_length=chunk_length,
+            overlap=overlap,
+            output_dir=self._output_dir_var.get().strip() or None,
+        )
+
+    def _on_start(self) -> None:
+        if self._worker and self._worker.is_running():
+            return
+
+        config = self._validate_inputs()
+        if config is None:
+            return
+
+        self._set_running(True)
+        self._progress_bar.set(0)
+        self._progress_stage_var.set("")
+        self._status_var.set("Starting…")
+
+        self._worker = TranscriptionWorker(config)
+        self._worker.start()
+
+    def _on_cancel(self) -> None:
+        if self._worker and self._worker.is_running():
+            self._worker.cancel()
+            self._status_var.set("Cancelling…")
+
+    def _set_running(self, running: bool) -> None:
+        self._start_button.configure(state="disabled" if running else "normal")
+        self._cancel_button.configure(state="normal" if running else "disabled")
+
+    # ------------------------------------------------------------------ #
+    # Event loop
+    # ------------------------------------------------------------------ #
+
+    def _poll_queue(self) -> None:
+        worker = self._worker
+        if worker is not None:
+            for event in worker.drain():
+                self._handle_event(event)
+        self._poll_job = self.after(_POLL_INTERVAL_MS, self._poll_queue)
+
+    def _handle_event(self, event) -> None:
+        if event.kind == "progress":
+            self._handle_progress(event)
+        elif event.kind == "done":
+            self._handle_done(event)
+        elif event.kind == "error":
+            self._handle_error(event)
+        elif event.kind == "cancelled":
+            self._handle_cancelled(event)
+
+    def _handle_progress(self, event) -> None:
+        stage_map = {
+            "audio_extraction": "Extracting audio…",
+            "audio_chunking": "Splitting audio…",
+            "offline_model_loading": "Loading model…",
+            "transcription": "Transcribing…",
+            "validating": "Validating segments…",
+            "exporting": "Writing SRT…",
+        }
+        label = stage_map.get(event.stage, event.stage)
+        self._status_var.set(label)
+
+        if event.total > 0:
+            self._progress_bar.set(min(1.0, event.current / event.total))
+
+    def _handle_done(self, event) -> None:
+        self._set_running(False)
+        self._progress_bar.set(1.0)
+        self._status_var.set("Finished.")
+        self._last_result = event.result
+        self._render_results(event.result)
+
+    def _handle_error(self, event) -> None:
+        self._set_running(False)
+        self._status_var.set("Error.")
+        messagebox.showerror(
+            "Transcription failed",
+            f"{event.error_type}: {event.message}",
+        )
+
+    def _handle_cancelled(self, event) -> None:
+        self._set_running(False)
+        self._status_var.set("Cancelled.")
+        messagebox.showinfo("Cancelled", event.message or "Operation cancelled.")
+
+    # ------------------------------------------------------------------ #
+    # Results rendering
+    # ------------------------------------------------------------------ #
+
+    def _render_results(self, result: dict[str, Any] | None) -> None:
+        self._results_text.configure(state="normal")
+        self._results_text.delete("1.0", "end")
+
+        if not result:
+            self._results_text.insert("end", "No result.\n")
+            self._results_text.configure(state="disabled")
+            return
+
+        output_path = result.get("output_path", "")
+        engine = result.get("engine", "")
+        language = result.get("language") or "—"
+        probability = result.get("language_probability")
+        segment_count = len(result.get("segments", []))
+
+        header = [
+            f"Engine: {engine}",
+            f"Language: {language}"
+            + (f" ({probability:.0%})" if isinstance(probability, (int, float)) else ""),
+            f"Segments: {segment_count}",
+            f"Output: {output_path}",
+            "",
+        ]
+        self._results_text.insert("end", "\n".join(header) + "\n")
+
+        for index, segment in enumerate(result.get("segments", []), start=1):
+            start = segment.get("start", 0.0)
+            end = segment.get("end", 0.0)
+            text = segment.get("text", "")
+            level = segment.get("review_level", "none")
+            marker = ""
+            if level == "high":
+                marker = "  ⚠ high risk"
+            elif level == "medium":
+                marker = "  ⚠ review"
+            self._results_text.insert(
+                "end",
+                f"{index:04d}  [{start:7.2f} → {end:7.2f}]{marker}\n{text}\n\n",
+            )
+
+        self._results_text.configure(state="disabled")
+
+    # ------------------------------------------------------------------ #
+    # Shutdown
+    # ------------------------------------------------------------------ #
+
+    def _on_close(self) -> None:
+        if self._worker and self._worker.is_running():
+            if not messagebox.askyesno(
+                "Quit",
+                "A transcription is running. Cancel and quit?",
+            ):
+                return
+            self._worker.cancel()
+
+        if self._poll_job is not None:
+            try:
+                self.after_cancel(self._poll_job)
+            except Exception:
+                pass
+            self._poll_job = None
+
+        self.destroy()
+
+
+def run_gui() -> None:
+    """Entry point used by ``main.py`` when launched with ``--gui``."""
+    setup_logging()
+
+    problems = validate_config()
+    if problems:
+        _logger.warning("Configuration issues detected: %s", "; ".join(problems))
+
+    app = MainWindow()
+    app.mainloop()
