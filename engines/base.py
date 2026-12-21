@@ -37,6 +37,7 @@ class TranscriptionEngine(ABC):
         language: str | None = None,
         initial_prompt: str | None = None,
         on_chunk_done: Callable[[], None] | None = None,
+        should_cancel: Callable[[], bool] | None = None,
     ) -> dict[str, Any]:
         """Transcribe pre-split chunks and return a diagnostic report."""
         raise NotImplementedError

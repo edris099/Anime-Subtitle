@@ -1,4 +1,4 @@
-"""Tests for the SRT and VTT writers."""
+"""Tests for subtitle formatting, alignment, and merge helpers."""
 
 from __future__ import annotations
 
@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 
 from core.exceptions import SubtitleExportError
-from core.models import Segment
+from core.models import Segment, SubtitleDocument
+from subtitle.alignment import align_segments, offset_segments
+from subtitle.merger import merge_documents, merge_segments
 from subtitle.srt import format_timestamp as srt_ts, save_srt
 from subtitle.vtt import format_timestamp as vtt_ts, save_vtt
 
@@ -62,3 +64,68 @@ def test_save_vtt_replaces_arrow_in_text(tmp_path: Path):
     assert content.startswith("WEBVTT")
     assert "a → b" in content
     assert "a --> b" not in content
+
+
+def test_align_segments_applies_chunk_offset_and_clips():
+    result = align_segments(
+        [{"start": 0.0, "end": 2.0, "text": "Hello"}],
+        offset=8.0,
+        clip_start=9.0,
+        clip_end=10.0,
+    )
+    assert result == (Segment(start=9.0, end=10.0, text="Hello"),)
+
+
+def test_offset_segments_shifts_to_global_time():
+    result = offset_segments(
+        [Segment(start=0.5, end=1.5, text="World")],
+        4.0,
+    )
+    assert result[0].start == 4.5
+    assert result[0].end == 5.5
+
+
+def test_align_segments_discards_items_outside_clip_window():
+    result = align_segments(
+        [{"start": 0.0, "end": 1.0, "text": "Before"}],
+        clip_start=3.0,
+        clip_end=5.0,
+    )
+    assert result == ()
+
+
+def test_merge_segments_removes_duplicate_overlap():
+    first = [Segment(start=0.0, end=2.0, text="Hello world")]
+    second = [Segment(start=0.2, end=2.1, text="Hello world!")]
+    result = merge_segments(first, second)
+    assert len(result) == 1
+    assert result[0].start == 0.0
+    assert result[0].end == 2.1
+
+
+def test_merge_segments_keeps_repeated_caption_at_different_times():
+    result = merge_segments(
+        [Segment(start=0.0, end=1.0, text="Yes")],
+        [Segment(start=4.0, end=5.0, text="Yes")],
+    )
+    assert len(result) == 2
+
+
+def test_merge_documents_preserves_common_metadata():
+    first = SubtitleDocument(
+        segments=(Segment(0.0, 1.0, "Hello"),),
+        language="en",
+        source_path="video.mp4",
+        engine="offline",
+    )
+    second = SubtitleDocument(
+        segments=(Segment(0.2, 1.1, "Hello"),),
+        language="en",
+        source_path="video.mp4",
+        engine="offline",
+    )
+    result = merge_documents(first, second)
+    assert len(result.segments) == 1
+    assert result.language == "en"
+    assert result.source_path == "video.mp4"
+    assert result.engine == "offline"

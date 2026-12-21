@@ -26,6 +26,7 @@ from config import (
     validate_config,
 )
 from core.exceptions import OperationCancelledError
+from core.pipeline import TranscriptionPipeline
 from engines.cloudflare import CloudflareEngine
 from engines.offline import OfflineEngine
 from subtitle.srt import save_srt
@@ -275,7 +276,7 @@ def process_video(
                 check_cancel("offline transcription")
                 logger.info("Starting offline transcription (%d chunks)", total_chunks)
                 with tracker.measure("offline_transcription"):
-                    result = offline_engine.transcribe_chunks(
+                    result = TranscriptionPipeline(offline_engine).run(
                         chunks,
                         language=effective_language,
                         initial_prompt=initial_prompt,
@@ -295,7 +296,7 @@ def process_video(
             logger.info("Starting Cloudflare transcription (%d chunks)", total_chunks)
             with CloudflareEngine() as cloudflare_engine:
                 with tracker.measure("cloudflare_transcription"):
-                    result = cloudflare_engine.transcribe_chunks(
+                    result = TranscriptionPipeline(cloudflare_engine).run(
                         chunks,
                         on_chunk_done=chunk_callback,
                         should_cancel=should_cancel,
