@@ -141,9 +141,18 @@ def _parse_timestamp(value: str) -> float:
         if len(parts) == 1:
             seconds = float(parts[0])
         elif len(parts) == 2:
-            seconds = int(parts[0]) * 60 + float(parts[1])
+            minutes = int(parts[0])
+            second_part = float(parts[1])
+            if minutes < 0 or not 0 <= second_part < 60:
+                raise ValueError
+            seconds = minutes * 60 + second_part
         elif len(parts) == 3:
-            seconds = int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
+            hours = int(parts[0])
+            minutes = int(parts[1])
+            second_part = float(parts[2])
+            if hours < 0 or not 0 <= minutes < 60 or not 0 <= second_part < 60:
+                raise ValueError
+            seconds = hours * 3600 + minutes * 60 + second_part
         else:
             raise ValueError
     except (TypeError, ValueError) as exc:
