@@ -244,8 +244,8 @@ def process_video(
     logger.info("Audio extracted: %s", audio_path.name)
 
     notify("audio_chunking", 0, 0)
-    check_cancel("audio chunking")
     try:
+        check_cancel("audio chunking")
         with tracker.measure("audio_chunking"):
             chunks = split_audio(
                 audio_path,
