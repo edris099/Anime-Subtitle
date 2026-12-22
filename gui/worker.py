@@ -89,9 +89,12 @@ class TranscriptionWorker:
         cfg = self.config
         try:
             _logger.info(
-                "Starting transcription: engine=%s model=%s language=%s video=%s",
+                "Starting transcription: engine=%s model=%s device=%s "
+                "compute_type=%s language=%s video=%s",
                 cfg.engine_name,
                 cfg.model_size,
+                cfg.device,
+                cfg.compute_type,
                 cfg.language or "auto",
                 Path(cfg.video_path).name,
             )
