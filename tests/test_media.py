@@ -269,7 +269,7 @@ def test_extract_pgs_subtitle_track_reports_missing_optional_dependency(tmp_path
 
 
 
-def test_extract_pgs_subtitle_track_cleans_up_when_cancelled_after_ocr(
+def test_extract_pgs_subtitle_track_retains_intermediates_when_cancelled_after_ocr(
     tmp_path, monkeypatch
 ):
     media_file = tmp_path / "episode.mkv"
@@ -312,4 +312,8 @@ def test_extract_pgs_subtitle_track_cleans_up_when_cancelled_after_ocr(
             should_cancel=lambda: cancelled["value"],
         )
 
-    assert list(output_dir.iterdir()) == []
+    work_dirs = list(output_dir.iterdir())
+    assert len(work_dirs) == 1
+    assert work_dirs[0].is_dir()
+    assert (work_dirs[0] / "track_4.eng.sup").is_file()
+    assert (work_dirs[0] / "track_4.eng.srt").is_file()
