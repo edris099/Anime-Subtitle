@@ -17,7 +17,7 @@ Video and audio files use the same chunked transcription pipeline. Audio-only fi
 | Project | Create, open, or select a recent local project before processing. |
 | New project | Create an independent project folder and metadata file. |
 | Open / Recent | Open an existing project or select from recent local projects. |
-| Project ZIP | Export the current project's data; including source media is optional. |
+| Project ZIP | Export the current project's data; including source media is optional. |\n| Temp files | Review retained audio intermediates and chunks for the active project; delete the listed files only after explicit confirmation. Unavailable while a processing task is running. |
 | Media file | Select a video or an MP3, WAV, or FLAC audio file. |
 | Audio track | Choose one of the detected audio streams. The default is the first detected audio track. |
 | Media details | Review duration, container format, video dimensions, and the number of audio and subtitle tracks. |
@@ -101,7 +101,7 @@ Use **Edit / translate cues** to move through subtitle cues, compare the origina
 
 ## Local project storage
 
-Projects are kept under the Windows local application data folder, at AnimeSubtitle/Projects. The project manifest records its identity, settings, status, outputs, checkpoint metadata, and recent history. Previous subtitle files can be backed up before replacement. Project ZIP export excludes temporary files and internal backups; the original source media is included only after you confirm that choice. Extracted audio and chunk files remain on disk after processing, cancellation, or failure. They are not automatically deleted.
+Projects are kept under the Windows local application data folder, at AnimeSubtitle/Projects. The project manifest records its identity, settings, status, outputs, checkpoint metadata, and recent history. Previous subtitle files can be backed up before replacement. Project ZIP export excludes temporary files and internal backups; the original source media is included only after you confirm that choice. Extracted audio and chunk files remain on disk after processing, cancellation, or failure. For project-based runs, they are stored under that project's `audio/` and `chunks/` folders; standalone runs use the configured application output folder. They are not automatically deleted. Use **Temp files** in the project header to review and delete the active project's audio, chunks, and `temp/` files. The dialog lists the files and total size; deletion is a separate, confirmed action and is blocked while transcription or PGS OCR is running. Project media, transcripts, exports, backups, and resume checkpoints are not part of this cleanup.
 
 Resume checkpoints are stored separately from the project manifest under `checkpoints/resume.json`. Each successfully completed chunk saves its timed transcript and engine report. When you press **Start** again after cancellation, interruption, or a partial failure, the app checks that the source file and transcription settings still match, then asks whether to resume. Completed chunks are skipped and remaining chunks are processed again. The chunk that was active when processing stopped is retried in full; continuation inside an individual chunk is not supported.
 
