@@ -41,6 +41,7 @@ class WorkerConfig:
     overlap: float = 3.0
     output_dir: str | None = None
     output_format: str = "srt"
+    allow_model_download: bool = False
 
 
 class TranscriptionWorker:
@@ -112,6 +113,7 @@ class TranscriptionWorker:
                 overlap=cfg.overlap,
                 output_dir=cfg.output_dir,
                 output_format=cfg.output_format,
+                allow_model_download=cfg.allow_model_download,
                 progress_callback=self._progress,
                 should_cancel=self._cancel_event.is_set,
             )
