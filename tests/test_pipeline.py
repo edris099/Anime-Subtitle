@@ -104,3 +104,43 @@ def test_pipeline_keeps_raw_segments_before_normalizing():
     assert result["raw_segments"][0]["text"] == " second "
     assert result["raw_segments"][1]["text"] == " first "
     assert [item["text"] for item in result["segments"]] == ["first", "second"]
+
+
+
+def test_pipeline_forwards_resume_checkpoint_and_result_callback():
+    class ResumeAwareEngine:
+        def __init__(self):
+            self.received_completed = None
+            self.callback = None
+
+        def transcribe_chunks(
+            self,
+            chunks,
+            language=None,
+            initial_prompt=None,
+            on_chunk_done=None,
+            should_cancel=None,
+            completed_chunks=None,
+            on_chunk_result=None,
+        ):
+            self.received_completed = completed_chunks
+            self.callback = on_chunk_result
+            if callable(on_chunk_done):
+                on_chunk_done()
+            return {
+                "segments": [{"start": 0, "end": 1, "text": "saved"}],
+                "completed_chunks": completed_chunks,
+            }
+
+    engine = ResumeAwareEngine()
+    saved = [{"index": 0, "segments": [], "report": {}}]
+    marker = {"index": 1, "segments": [], "report": {}}
+    result = TranscriptionPipeline(engine).run(
+        [{"path": "chunk.wav", "start": 0, "end": 1}],
+        completed_chunks=saved,
+        on_chunk_result=lambda _record: None,
+    )
+
+    assert engine.received_completed == saved
+    assert callable(engine.callback)
+    assert result["segments"][0]["text"] == "saved"
