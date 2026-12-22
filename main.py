@@ -31,7 +31,7 @@ from subtitle.srt import save_srt
 from subtitle.txt import save_txt
 from subtitle.vtt import save_vtt
 from subtitle.quality import analyze_subtitles
-from utils.audio import cleanup_chunks, extract_audio, split_audio
+from utils.audio import extract_audio, split_audio
 from utils.logger import get_logger, setup_logging
 
 MODULE_IMPORT_SECONDS = time.perf_counter() - _MODULE_IMPORT_STARTED
@@ -294,22 +294,16 @@ def process_video(
     logger.info("Audio extracted: %s", audio_path.name)
 
     notify("audio_chunking", 0, 0)
-    try:
-        check_cancel("audio chunking")
-        with tracker.measure("audio_chunking"):
-            chunks = split_audio(
-                audio_path,
-                chunk_length=float(chunk_length),
-                overlap=float(overlap),
-                should_cancel=should_cancel,
-            )
-    finally:
-        # The chunks are independent WAVs; the extracted intermediate is no
-        # longer needed after splitting (also clean it when splitting fails).
-        try:
-            audio_path.unlink(missing_ok=True)
-        except OSError:
-            logger.warning("Could not remove temporary extracted audio: %s", audio_path.name)
+    check_cancel("audio chunking")
+    with tracker.measure("audio_chunking"):
+        chunks = split_audio(
+            audio_path,
+            chunk_length=float(chunk_length),
+            overlap=float(overlap),
+            should_cancel=should_cancel,
+        )
+    # PRD policy: retain extracted audio and chunks by default. Cleanup must
+    # only happen through an explicit, confirmed user action in the project UI.
     if not chunks:
         raise RuntimeError("Audio splitting produced no chunks.")
     logger.info("Audio split into %d chunks", len(chunks))
@@ -391,7 +385,8 @@ def process_video(
                 completed_records[index] = record
     
     except BaseException:
-        cleanup_chunks(chunks)
+        # Keep generated intermediates for inspection/recovery; never clean
+        # project temporary files implicitly on validation errors.
         raise
 
     checkpoint_state: dict[str, Any] = {
@@ -501,7 +496,9 @@ def process_video(
             persist_checkpoint(None)
         raise
     finally:
-        cleanup_chunks(chunks)
+        # Temporary audio chunks are retained after success, cancellation,
+        # and failure. Explicit cleanup belongs to the project-management UI.
+        pass
 
     if checkpoint_error is not None:
         raise RuntimeError(
