@@ -52,6 +52,7 @@ class OfflineEngine(TranscriptionEngine):
         model_size: str = DEFAULT_MODEL,
         device: str = "cpu",
         compute_type: str = "int8",
+        allow_download: bool = False,
     ) -> None:
         if not isinstance(model_size, str) or not model_size.strip():
             raise ValueError("model_size must be a non-empty string.")
@@ -61,6 +62,7 @@ class OfflineEngine(TranscriptionEngine):
             raise ValueError("compute_type must be a non-empty string.")
 
         self.last_report: dict[str, Any] | None = None
+        self.allow_download = bool(allow_download)
         self.model_size = model_size.strip()
         self.device = device
         self.compute_type = compute_type.strip()
@@ -83,6 +85,7 @@ class OfflineEngine(TranscriptionEngine):
                 compute_type=self.compute_type,
                 cpu_threads=0,
                 num_workers=1,
+                local_files_only=not self.allow_download,
             )
 
     def unload_model(self) -> None:
