@@ -9,6 +9,7 @@ from __future__ import annotations
 import gc
 import math
 import time
+import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -108,6 +109,26 @@ def _validate_segments(segments: Any) -> list[dict[str, Any]]:
 
     valid_segments.sort(key=lambda item: (item["start"], item["end"]))
     return valid_segments
+
+
+def _project_working_directories(output_dir: str | Path | None) -> tuple[Path, Path]:
+    """Return persistent intermediate directories for an active project.
+
+    Standalone runs retain the legacy OUTPUT_DIR behaviour. GUI projects use
+    their dedicated audio/ and chunks/ folders so the project cleanup UI can
+    inventory retained intermediates without touching unrelated user files.
+    """
+    if output_dir is not None:
+        selected = Path(output_dir).expanduser().resolve()
+        project_dir = selected.parent if selected.name.casefold() == "exports" else None
+        if project_dir is not None and (project_dir / "project.json").is_file():
+            audio_dir = project_dir / "audio"
+            chunks_dir = project_dir / "chunks"
+            audio_dir.mkdir(parents=True, exist_ok=True)
+            chunks_dir.mkdir(parents=True, exist_ok=True)
+            return audio_dir, chunks_dir
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    return OUTPUT_DIR, OUTPUT_DIR
 
 
 def _next_output_path(video_path: Path, engine_name: str, output_dir: Path) -> Path:
@@ -282,9 +303,12 @@ def process_video(
 
     notify("audio_extraction", 0, 0)
     check_cancel("audio extraction")
+    audio_work_dir, chunk_work_dir = _project_working_directories(output_dir)
+    audio_destination = audio_work_dir / f"{video.stem}_audio_{uuid.uuid4().hex}.wav"
     with tracker.measure("audio_extraction"):
         audio_path = extract_audio(
             video,
+            output_path=audio_destination,
             should_cancel=should_cancel,
             audio_stream_index=audio_stream_index,
         )
@@ -300,6 +324,7 @@ def process_video(
             audio_path,
             chunk_length=float(chunk_length),
             overlap=float(overlap),
+            output_dir=chunk_work_dir,
             should_cancel=should_cancel,
         )
     # PRD policy: retain extracted audio and chunks by default. Cleanup must
