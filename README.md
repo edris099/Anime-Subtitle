@@ -138,7 +138,7 @@ python main.py "episode.mkv" --engine offline --chunk-length 30 --overlap 3 --ou
 
 | Option | Purpose | Default |
 |---|---|---|
-| `video` | Source video path | Prompted if omitted |
+| `video` | Source video path | Prompted if `--cli` is used without a path |
 | `--gui` | Launch desktop interface | Default when no video path is provided |
 | `--cli` | Force interactive command-line workflow | Off |
 | `--engine` | `offline` or `cloudflare` | Interactive choice |
