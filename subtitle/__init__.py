@@ -6,7 +6,11 @@ from subtitle.srt import format_timestamp as format_srt_timestamp
 from subtitle.srt import save_srt
 from subtitle.txt import save_txt
 from subtitle.importers import load_srt, load_vtt, load_subtitle
-from subtitle.editor import apply_segment_text_edits, apply_segment_texts
+from subtitle.editor import (
+    apply_segment_text_edits,
+    apply_segment_texts,
+    apply_translation_text,
+)
 from subtitle.vtt import format_timestamp as format_vtt_timestamp
 from subtitle.vtt import save_vtt
 
@@ -25,4 +29,5 @@ __all__ = [
     "load_subtitle",
     "apply_segment_text_edits",
     "apply_segment_texts",
+    "apply_translation_text",
 ]
