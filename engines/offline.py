@@ -1,13 +1,9 @@
 """Offline speech-to-text engine powered by Faster-Whisper.
 
-Suspicious transcription text is kept (never deleted). Quality metrics are
-tracked at their actual decoding-window scope, while text heuristics and
-chunk-boundary comparisons are evaluated separately.
-
-Designed for CPU-only, 8 GB RAM machines: the model is loaded once, run with
-a single worker, and freed by the caller through ``unload_model``/``gc``.
-Faster-Whisper is imported lazily so users who only need the Cloudflare
-engine do not pay the import cost.
+Device and compute type are explicitly selected by the user. The model is
+loaded once, with a single worker, and freed by the caller through
+``unload_model``/``gc``. Faster-Whisper is imported lazily so users who
+only need the Cloudflare engine do not pay the import cost.
 """
 
 from __future__ import annotations
@@ -20,11 +16,11 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from engines.base import TranscriptionEngine
-from core.models import Segment, TranscriptionResult
-from core.exceptions import OperationCancelledError, TranscriptionError
-
 from config import DEFAULT_LANGUAGE, DEFAULT_MODEL, SUPPORTED_LANGUAGES
+from core.exceptions import OperationCancelledError, TranscriptionError
+from core.models import Segment, TranscriptionResult
+from engines.base import TranscriptionEngine
+from utils.hardware import validate_device_selection
 from utils.logger import get_logger
 
 _logger = get_logger("engines.offline")
@@ -51,12 +47,23 @@ LANGUAGE_LOCK_THRESHOLD = 0.75
 class OfflineEngine(TranscriptionEngine):
     """Offline Faster-Whisper engine with conservative quality checks."""
 
-    def __init__(self, model_size: str = DEFAULT_MODEL) -> None:
+    def __init__(
+        self,
+        model_size: str = DEFAULT_MODEL,
+        device: str = "cpu",
+        compute_type: str = "int8",
+    ) -> None:
         if not isinstance(model_size, str) or not model_size.strip():
             raise ValueError("model_size must be a non-empty string.")
+        if device not in ("cpu", "cuda"):
+            raise ValueError("device must be either 'cpu' or 'cuda'.")
+        if not isinstance(compute_type, str) or not compute_type.strip():
+            raise ValueError("compute_type must be a non-empty string.")
 
         self.last_report: dict[str, Any] | None = None
         self.model_size = model_size.strip()
+        self.device = device
+        self.compute_type = compute_type.strip()
         self.model: Any = None  # faster_whisper.WhisperModel, imported lazily
 
     # ------------------------------------------------------------------ #
@@ -66,11 +73,14 @@ class OfflineEngine(TranscriptionEngine):
     def load_model(self) -> None:
         """Load the model once, on demand. Safe to call repeatedly."""
         if self.model is None:
+            # Validate the explicit selection first. Never silently fall back
+            # from CUDA to CPU or change the requested compute type.
+            validate_device_selection(self.device, self.compute_type)
             from faster_whisper import WhisperModel
             self.model = WhisperModel(
                 self.model_size,
-                device="cpu",
-                compute_type="int8",
+                device=self.device,
+                compute_type=self.compute_type,
                 cpu_threads=0,
                 num_workers=1,
             )

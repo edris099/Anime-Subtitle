@@ -33,6 +33,8 @@ class WorkerConfig:
     video_path: str
     engine_name: str = "offline"
     model_size: str = "small"
+    device: str = "cpu"
+    compute_type: str = "int8"
     language: str | None = None
     initial_prompt: str | None = None
     chunk_length: float = 30.0
@@ -87,9 +89,12 @@ class TranscriptionWorker:
         cfg = self.config
         try:
             _logger.info(
-                "Starting transcription: engine=%s model=%s language=%s video=%s",
+                "Starting transcription: engine=%s model=%s device=%s "
+                "compute_type=%s language=%s video=%s",
                 cfg.engine_name,
                 cfg.model_size,
+                cfg.device,
+                cfg.compute_type,
                 cfg.language or "auto",
                 Path(cfg.video_path).name,
             )
@@ -98,6 +103,8 @@ class TranscriptionWorker:
                 video_path=cfg.video_path,
                 engine_name=cfg.engine_name,
                 model_size=cfg.model_size,
+                device=cfg.device,
+                compute_type=cfg.compute_type,
                 language=cfg.language,
                 initial_prompt=cfg.initial_prompt,
                 chunk_length=cfg.chunk_length,

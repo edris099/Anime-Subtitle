@@ -19,7 +19,6 @@ The interface never blocks on I/O: all transcription work happens on
 from __future__ import annotations
 
 import math
-import threading
 from pathlib import Path
 from tkinter import filedialog, messagebox
 from typing import Any
@@ -28,13 +27,11 @@ import customtkinter as ctk
 
 from config import (
     DEFAULT_CHUNK_LENGTH_SECONDS,
-    DEFAULT_LANGUAGE,
     DEFAULT_MODEL,
     DEFAULT_OVERLAP_SECONDS,
     GUI_MIN_HEIGHT,
     GUI_MIN_WIDTH,
     GUI_WINDOW_TITLE,
-    LANGUAGE_LABELS,
     OUTPUT_DIR,
     SUPPORTED_LANGUAGES,
     validate_config,
@@ -55,6 +52,11 @@ from gui.styles import (
     color,
 )
 from gui.worker import TranscriptionWorker, WorkerConfig
+from utils.hardware import (
+    get_device_capabilities,
+    get_model_resource_warning,
+    validate_device_selection,
+)
 from utils.logger import get_logger, get_recent_logs, setup_logging
 from utils.security import (
     delete_credentials,
@@ -166,8 +168,8 @@ class MainWindow(ctk.CTk):
         apply_theme()
 
         self.title(GUI_WINDOW_TITLE)
-        self.geometry(f"{GUI_MIN_WIDTH}x{GUI_MIN_HEIGHT}")
-        self.minsize(GUI_MIN_WIDTH, GUI_MIN_HEIGHT)
+        self.geometry(f"{GUI_MIN_WIDTH + 80}x{GUI_MIN_HEIGHT + 100}")
+        self.minsize(GUI_MIN_WIDTH, GUI_MIN_HEIGHT + 80)
 
         self._worker: TranscriptionWorker | None = None
         self._poll_job: str | None = None
@@ -179,6 +181,8 @@ class MainWindow(ctk.CTk):
         self._output_dir_var = ctk.StringVar(value=str(OUTPUT_DIR))
         self._engine_var = ctk.StringVar(value="offline")
         self._model_var = ctk.StringVar(value=DEFAULT_MODEL)
+        self._device_var = ctk.StringVar(value="cpu")
+        self._compute_type_var = ctk.StringVar(value="int8")
         self._language_var = ctk.StringVar(value="auto")
         self._chunk_var = ctk.StringVar(value=f"{DEFAULT_CHUNK_LENGTH_SECONDS:g}")
         self._overlap_var = ctk.StringVar(value=f"{DEFAULT_OVERLAP_SECONDS:g}")
@@ -326,8 +330,10 @@ class MainWindow(ctk.CTk):
             row=2, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=PAD_XS
         )
         self._model_menu = ctk.CTkOptionMenu(
-            parent, variable=self._model_var,
+            parent,
+            variable=self._model_var,
             values=["tiny", "base", "small", "medium", "large-v3"],
+            command=lambda _value: self._refresh_hardware_status(),
         )
         self._model_menu.grid(row=2, column=1, sticky="ew", pady=PAD_XS)
 
@@ -342,16 +348,54 @@ class MainWindow(ctk.CTk):
         )
         ctk.CTkEntry(chunk_row, textvariable=self._overlap_var, width=70).pack(side="left")
 
+        # Offline hardware row. These settings are user-selected and are
+        # never silently changed by the application.
+        ctk.CTkLabel(
+            parent, text="Processing device", font=FONT_SMALL,
+            text_color=color("muted"),
+        ).grid(row=3, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=PAD_XS)
+        self._device_menu = ctk.CTkOptionMenu(
+            parent,
+            variable=self._device_var,
+            values=["cpu", "cuda"],
+            command=lambda _value: self._refresh_hardware_status(),
+        )
+        self._device_menu.grid(row=3, column=1, sticky="ew", pady=PAD_XS)
+
+        ctk.CTkLabel(
+            parent, text="Compute type", font=FONT_SMALL,
+            text_color=color("muted"),
+        ).grid(row=3, column=2, sticky="w", padx=(PAD_MD, PAD_SM), pady=PAD_XS)
+        self._compute_menu = ctk.CTkOptionMenu(
+            parent,
+            variable=self._compute_type_var,
+            values=["int8", "int8_float32", "float32", "float16", "int8_float16"],
+            command=lambda _value: self._refresh_hardware_status(),
+        )
+        self._compute_menu.grid(
+            row=3, column=3, sticky="ew", padx=(0, PAD_MD), pady=PAD_XS
+        )
+
+        self._hardware_status_label = ctk.CTkLabel(
+            parent, text="", font=FONT_SMALL, text_color=color("warning"),
+            anchor="w", justify="left", wraplength=760,
+        )
+        self._hardware_status_label.grid(
+            row=4, column=0, columnspan=5, sticky="ew",
+            padx=PAD_MD, pady=(0, PAD_XS),
+        )
+
         # Output row
-        ctk.CTkLabel(parent, text="Output", font=FONT_SMALL,
-                     text_color=color("muted")).grid(
-            row=3, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(PAD_XS, PAD_MD)
+        ctk.CTkLabel(
+            parent, text="Output", font=FONT_SMALL, text_color=color("muted")
+        ).grid(
+            row=5, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(PAD_XS, PAD_MD)
         )
         ctk.CTkEntry(parent, textvariable=self._output_dir_var, font=FONT_BODY).grid(
-            row=3, column=1, columnspan=3, sticky="ew", pady=(PAD_XS, PAD_MD)
+            row=5, column=1, columnspan=3, sticky="ew", pady=(PAD_XS, PAD_MD)
         )
         ctk.CTkButton(parent, text="Browse", width=80, command=self._browse_output).grid(
-            row=3, column=4, padx=(PAD_SM, PAD_MD), pady=(PAD_XS, PAD_MD)
+            row=5, column=4, padx=(PAD_SM, PAD_MD), pady=(PAD_XS, PAD_MD)
         )
 
     # ------------------------------------------------------------------ #
@@ -365,9 +409,46 @@ class MainWindow(ctk.CTk):
         state = "normal" if offline else "disabled"
         self._model_menu.configure(state=state)
         self._language_menu.configure(state=state)
+        self._device_menu.configure(state=state)
+        self._compute_menu.configure(state=state)
 
         if not offline and self._language_var.get() != "auto":
             self._language_var.set("auto")
+        self._refresh_hardware_status()
+
+    def _refresh_hardware_status(self) -> None:
+        """Show compatibility/resource warnings without changing selections."""
+        if not hasattr(self, "_hardware_status_label"):
+            return
+        if self._engine_var.get() != "offline":
+            self._hardware_status_label.configure(text="")
+            return
+
+        device = self._device_var.get().strip().lower()
+        compute_type = self._compute_type_var.get().strip()
+        capabilities = get_device_capabilities(device)
+
+        if not capabilities.available:
+            message = capabilities.message
+            text_color = color("warning")
+        elif compute_type not in capabilities.compute_types:
+            supported = ", ".join(capabilities.compute_types)
+            message = (
+                f"{compute_type} is not supported on {device.upper()}. "
+                f"Available choices on this computer: {supported}. "
+                "Choose a compatible compute type; no automatic change will be made."
+            )
+            text_color = color("warning")
+        else:
+            message = get_model_resource_warning(self._model_var.get(), device)
+            if not message:
+                message = (
+                    f"{device.upper()} / {compute_type} is available on this computer. "
+                    "The application will use exactly this selection."
+                )
+            text_color = color("warning") if "may" in message or "demanding" in message else color("success")
+
+        self._hardware_status_label.configure(text=message, text_color=text_color)
 
     def _browse_video(self) -> None:
         path = filedialog.askopenfilename(
@@ -453,13 +534,33 @@ class MainWindow(ctk.CTk):
 
         language_value = self._language_var.get()
         language = None if language_value == "auto" else language_value
+        device = self._device_var.get().strip().lower()
+        compute_type = self._compute_type_var.get().strip()
         if engine == "cloudflare":
             language = None
+        else:
+            try:
+                validate_device_selection(device, compute_type)
+            except RuntimeError as exc:
+                messagebox.showwarning(
+                    "Selected processing mode is unavailable",
+                    f"{exc}\n\nThe application will not switch to another device automatically.",
+                )
+                return None
+
+            resource_warning = get_model_resource_warning(self._model_var.get(), device)
+            if resource_warning and not messagebox.askyesno(
+                "High resource usage warning",
+                f"{resource_warning}\n\nContinue with the selected model?",
+            ):
+                return None
 
         return WorkerConfig(
             video_path=video,
             engine_name=engine,
             model_size=self._model_var.get(),
+            device=device,
+            compute_type=compute_type,
             language=language,
             chunk_length=chunk_length,
             overlap=overlap,
@@ -568,6 +669,10 @@ class MainWindow(ctk.CTk):
 
         header = [
             f"Engine: {engine}",
+            (
+                f"Device: {result.get('device')} / {result.get('compute_type')}"
+                if engine == "offline" else ""
+            ),
             f"Language: {language}"
             + (f" ({probability:.0%})" if isinstance(probability, (int, float)) else ""),
             f"Segments: {segment_count}",
@@ -636,7 +741,7 @@ class MainWindow(ctk.CTk):
 
 
 def run_gui() -> None:
-    """Entry point used by ``main.py`` when launched with ``--gui``."""
+    """Entry point used by the Windows application launcher."""
     setup_logging()
 
     problems = validate_config()

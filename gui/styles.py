@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys
-
 import customtkinter as ctk
 
 from config import GUI_APPEARANCE, GUI_THEME
@@ -40,14 +38,14 @@ COLOR_REVIEW_MEDIUM = "#f59e0b"
 COLOR_REVIEW_HIGH = "#ef4444"
 
 
-FONT_FAMILY = "Segoe UI" if sys.platform == "win32" else None
+FONT_FAMILY = "Segoe UI"
 
-FONT_TITLE = (FONT_FAMILY or "", 20, "bold")
-FONT_SUBTITLE = (FONT_FAMILY or "", 14)
-FONT_BODY = (FONT_FAMILY or "", 13)
-FONT_SMALL = (FONT_FAMILY or "", 11)
-FONT_MONO = ("Consolas" if sys.platform == "win32" else "Menlo", 12)
-FONT_BUTTON = (FONT_FAMILY or "", 13, "bold")
+FONT_TITLE = (FONT_FAMILY, 20, "bold")
+FONT_SUBTITLE = (FONT_FAMILY, 14)
+FONT_BODY = (FONT_FAMILY, 13)
+FONT_SMALL = (FONT_FAMILY, 11)
+FONT_MONO = ("Consolas", 12)
+FONT_BUTTON = (FONT_FAMILY, 13, "bold")
 
 
 PAD_XS = 4

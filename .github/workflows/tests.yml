@@ -2,7 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, personal-windows-edition]
   pull_request:
     branches: [main]
 
@@ -11,12 +11,8 @@ permissions:
 
 jobs:
   test:
-    name: test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
+    name: Windows tests
+    runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - name: Check out repository
@@ -29,14 +25,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
-      - name: Install FFmpeg (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-
-      - name: Install FFmpeg (Windows)
-        if: runner.os == 'Windows'
+      - name: Install FFmpeg
         run: choco install ffmpeg --no-progress
 
       - name: Install dependencies

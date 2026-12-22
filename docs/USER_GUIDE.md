@@ -2,101 +2,80 @@
 
 ## Desktop interface
 
-Launch the desktop interface (the default):
+Launch AnimeSubtitle from PowerShell:
 
-```bash
+```powershell
 python main.py
 ```
 
-The explicit `python main.py --gui` form is also supported. To use the terminal workflow without passing a video path, run `python main.py --cli`.
+The GUI provides:
 
 | Control | Description |
 |---|---|
 | Video | Select the source video. |
-| Engine | `offline` (Faster-Whisper) or `cloudflare`. |
-| Language | Automatic detection or a supported offline language. Disabled for Cloudflare. |
-| Model | Offline model size: `tiny`, `base`, `small`, `medium`, or `large-v3`. |
-| Chunk / Overlap | Chunk duration and shared audio at adjacent chunk boundaries, in seconds. |
-| Output | Destination folder for the SRT file. |
+| Engine | Choose Offline (Faster-Whisper) or Cloudflare. |
+| Language | Automatic detection, Chinese, Japanese, English, or Persian for Offline. |
+| Model | Select `tiny`, `base`, `small`, `medium`, or `large-v3`. |
+| Processing device | Select CPU or CUDA for Offline. |
+| Compute type | Select the numeric precision/quantization mode used by CTranslate2. |
+| Chunk / Overlap | Set chunk duration and shared audio at adjacent chunk boundaries. |
+| Output | Choose the destination folder for SRT files. |
 | Start / Cancel | Start the job or request cancellation. |
 | Credentials | Configure Cloudflare credentials. |
 | Log | Show application log output. |
 
-The Results panel displays engine, language, segment count, output path, and recognized segments. Offline quality markers identify captions that may deserve manual review; they do not prove that a caption is incorrect.
+The Results panel displays the engine, selected device and compute type, recognized language, segment count, output path, and recognized segments. Offline quality markers identify captions that may deserve manual review; they do not prove that a caption is incorrect.
 
-## Choosing an engine
+## Offline — Faster-Whisper
 
-### Offline — Faster-Whisper
+Offline transcription runs on the selected local device.
 
-Runs transcription on your computer. Current selectable language codes:
+### Language
 
-- `auto` — detect the language.
-- `zh` — Chinese.
-- `ja` — Japanese.
-- `en` — English.
-- `fa` — Persian.
+Choose one of five modes:
 
-Model sizes: `tiny`, `base`, `small`, `medium`, `large-v3`. The default is `small`. Larger models usually require more storage, memory, and processing time.
+- **Auto** — Whisper detects the language.
+- **Chinese** — `zh`.
+- **Japanese** — `ja`.
+- **English** — `en`.
+- **Persian** — `fa`.
 
-### Online — Cloudflare Workers AI
+### Model
 
-Uses Cloudflare's hosted Whisper endpoint. It requires an internet connection and valid credentials. The current adapter uses automatic language detection; manual language selection is not supported by this endpoint integration.
+All current model sizes remain selectable: `tiny`, `base`, `small`, `medium`, and `large-v3`. Larger models generally require more memory and processing time.
 
-## CLI examples
+### Processing device
 
-Basic offline transcription:
+- **CPU** — suitable for the current Intel laptop; `int8` is the recommended starting compute type.
+- **CUDA** — uses a compatible NVIDIA GPU through CTranslate2. It requires the appropriate NVIDIA driver and CUDA/cuDNN runtime.
+- The application checks whether the installed runtime supports the selected device and compute type.
+- The application never silently changes CUDA to CPU, or changes the selected precision. An unsupported choice produces a warning and the job does not start.
 
-```bash
-python main.py "episode.mkv" --engine offline
-```
+### Compute type
 
-Choose language and model:
+The available compute types depend on the selected device and the installed CTranslate2 runtime. Typical choices include `int8`, `int8_float32`, `float32`, `float16`, and `int8_float16`. The app checks the actual runtime capabilities before starting.
 
-```bash
-python main.py "episode.mkv" --engine offline --language ja --model medium
-```
+## Online — Cloudflare Workers AI
 
-Add a vocabulary prompt:
+Cloudflare's hosted Whisper endpoint processes uploaded audio chunks. It requires an internet connection and valid credentials. This integration performs automatic language detection; manual language selection does not apply.
 
-```bash
-python main.py "episode.mkv" --engine offline --prompt "Character names: ..."
-```
-
-Set chunk settings and output folder:
-
-```bash
-python main.py "episode.mkv" --engine offline --chunk-length 30 --overlap 3 --output-dir "./subtitles"
-```
-
-Cloudflare:
-
-```bash
-python main.py "episode.mkv" --engine cloudflare
-```
-
-Show help:
-
-```bash
-python main.py --help
-```
+Audio chunks are sent to Cloudflare for processing. Do not use this engine for media you do not want to transmit to an external service.
 
 ## Chunk length and overlap
 
 The defaults are 30 seconds per chunk and 3 seconds of overlap.
 
-- Longer chunks mean fewer processing calls but require more memory per chunk.
+- Longer chunks mean fewer processing calls but may require more memory per chunk.
 - Shorter chunks can be easier to retry but increase boundary and processing overhead.
 - Overlap gives adjacent chunks shared audio context and can reduce words being cut at boundaries.
 - Overlap must be non-negative and smaller than the chunk length.
 
-Start with the defaults and adjust only when necessary.
+Both values remain directly editable in the GUI.
 
 ## Output files
 
-The main video workflow exports an SRT file under `outputs/` by default, or under the directory specified by `--output-dir`.
+The primary video workflow exports an SRT file under `outputs/` by default, or under the directory selected in the GUI. The subtitle package also contains standalone WebVTT formatting and export helpers; the video workflow currently exports SRT.
 
-The subtitle package also provides a WebVTT writer. The current CLI workflow exports SRT; it does not automatically create both formats.
+## Review before relying on results
 
-## Review before publishing
-
-Speech recognition can mishear names, music, sound effects, quiet speech, overlapping voices, and accents. Check the generated subtitles against the source audio before publication.
+Speech recognition can mishear names, music, sound effects, quiet speech, overlapping voices, and accents. Check the generated subtitles against the source audio.

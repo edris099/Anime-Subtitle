@@ -1,91 +1,62 @@
-# Getting started
+# Getting started (Windows)
 
-This guide takes you from a fresh checkout to your first subtitle file.
+This guide covers a local Windows installation and the first subtitle export.
 
-## 1. Install requirements
+## Requirements
 
+- Windows 10 or Windows 11.
 - Python 3.11 or newer.
 - FFmpeg and FFprobe available on PATH.
 - Internet access for the initial offline model download.
 - Cloudflare credentials only when using the online engine.
+- A compatible NVIDIA GPU and CUDA/cuDNN runtime only when selecting CUDA in Offline settings.
 
-Check FFmpeg in a new terminal:
+## 1. Create a virtual environment
 
-```text
-ffmpeg -version
-ffprobe -version
-```
-
-Both commands must be found.
-
-## 2. Get the project
-
-```bash
-git clone https://github.com/edris099/Anime-Subtitle.git
-cd Anime-Subtitle
-```
-
-## 3. Create a virtual environment
-
-**Windows PowerShell**
+Open PowerShell in the project folder:
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-**Linux**
+## 2. Install dependencies
 
-```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
-```
-
-## 4. Install Python dependencies
-
-```bash
+```powershell
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-PyAV is constrained below version 19 for compatibility with the Faster-Whisper dependency. Do not upgrade it independently without updating and testing Faster-Whisper too.
+PyAV is constrained below version 19 for compatibility with the current Faster-Whisper dependency. Do not upgrade it independently without updating and testing Faster-Whisper too.
 
-## 5. Launch the desktop app
+## 3. Verify FFmpeg
 
-Run:
+```powershell
+ffmpeg -version
+ffprobe -version
+```
 
-```bash
+Both commands must be found.
+
+## 4. Launch AnimeSubtitle
+
+```powershell
 python main.py
 ```
 
-The graphical interface opens by default. You can also launch it explicitly with `python main.py --gui`.
-
-Choose a video, select **offline**, leave the language on **auto** for the first run, choose an output folder, and press **Start**.
+The graphical interface opens automatically. Choose a video, select Offline or Cloudflare, configure the settings, and press **Start**.
 
 The default output folder is `outputs/`. Existing SRT files are not overwritten; a new filename is selected.
 
-## 6. Try the CLI
+## 5. Configure Cloudflare (optional)
 
-Pass a video path to run directly, or use `--cli` to start the interactive terminal workflow without a video argument:
+Open **Credentials** in the GUI and save your Cloudflare Account ID and API Token. Environment variables in a local `.env` file are also supported. See [Configuration](CONFIGURATION.md).
 
-```bash
-python main.py --cli
-```
+## 6. Run the tests
 
-```bash
-python main.py "episode.mkv" --engine offline --language auto
-```
-
-For all options, run `python main.py --help` or read the [User guide](USER_GUIDE.md).
-
-## 7. Enable online transcription (optional)
-
-Open **Credentials** in the GUI and save your Cloudflare Account ID and API token. Environment variables are also supported. See [Configuration](CONFIGURATION.md).
-
-## 8. Verify your installation
-
-```bash
+```powershell
+python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Audio integration tests require FFmpeg and FFprobe. For common setup errors, see [Troubleshooting](TROUBLESHOOTING.md).
+For common setup errors, see [Troubleshooting](TROUBLESHOOTING.md).
