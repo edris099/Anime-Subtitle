@@ -2001,8 +2001,13 @@ class MainWindow(ctk.CTk):
             return
         kind, detail = event
         self._refresh_engine_dependent_state()
-        if not (self._worker and self._worker.is_running()) and not (
-            self._model_download_thread and self._model_download_thread.is_alive()
+        self._cloud_check_button.configure(
+            state="normal" if self._engine_var.get() == "cloudflare" else "disabled"
+        )
+        if (
+            not (self._worker and self._worker.is_running())
+            and not (self._subtitle_worker and self._subtitle_worker.is_running())
+            and not (self._model_download_thread and self._model_download_thread.is_alive())
         ):
             self._start_button.configure(state="normal")
         if kind == "ready":
@@ -2698,8 +2703,12 @@ class MainWindow(ctk.CTk):
             prompt = (
                 "A model download is running and cannot be cancelled safely. "
                 "Wait for it to finish and then close?"
-                if model_download_running and not (transcription_running or subtitle_ocr_running)
-                else "A background task is running. Cancel processing and wait for all tasks to stop?"
+                if model_download_running and not (transcription_running or subtitle_ocr_running or cloud_check_running)
+                else (
+                    "A Cloudflare connection test is running. Wait for it to finish and then close?"
+                    if cloud_check_running and not (transcription_running or subtitle_ocr_running)
+                    else "A background task is running. Cancel processing and wait for all tasks to stop?"
+                )
             )
             if not messagebox.askyesno("Quit", prompt):
                 return
