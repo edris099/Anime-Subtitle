@@ -31,6 +31,14 @@ def test_probe_media_returns_video_and_audio_stream_metadata(tmp_path, monkeypat
                 "sample_rate": "44100", "channels": 2,
                 "tags": {"language": "en", "title": "English"},
             },
+            {
+                "index": 3, "codec_type": "subtitle", "codec_name": "subrip",
+                "tags": {"language": "fa", "title": "Persian"},
+            },
+            {
+                "index": 4, "codec_type": "subtitle", "codec_name": "hdmv_pgs_subtitle",
+                "tags": {"language": "jpn", "title": "Japanese Signs"},
+            },
         ],
     }
     monkeypatch.setattr(media_module, "_require_binary", lambda _name: "ffprobe")
@@ -49,6 +57,10 @@ def test_probe_media_returns_video_and_audio_stream_metadata(tmp_path, monkeypat
     assert [track["index"] for track in result["audio_streams"]] == [1, 2]
     assert result["audio_streams"][0]["language"] == "zh"
     assert result["audio_streams"][1]["title"] == "English"
+    assert [track["index"] for track in result["subtitle_streams"]] == [3, 4]
+    assert result["subtitle_streams"][0]["extractable"] is True
+    assert result["subtitle_streams"][0]["output_format"] == "srt"
+    assert result["subtitle_streams"][1]["extractable"] is False
 
 
 def test_probe_media_rejects_invalid_json(tmp_path, monkeypatch):
@@ -96,3 +108,65 @@ def test_extract_audio_rejects_invalid_stream_index(tmp_path):
     media_file.write_bytes(b"media")
     with pytest.raises(ValueError, match="cannot be negative"):
         audio_module.extract_audio(media_file, audio_stream_index=-1)
+
+
+
+def test_extract_subtitle_track_maps_and_exports_text_subrip(tmp_path, monkeypatch):
+    media_file = tmp_path / "episode.mkv"
+    media_file.write_bytes(b"media")
+    captured = {}
+
+    monkeypatch.setattr(
+        media_module,
+        "probe_media",
+        lambda _path: {
+            "subtitle_streams": [
+                {
+                    "index": 3, "codec": "subrip", "extractable": True,
+                    "output_format": "srt",
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(media_module, "_require_binary", lambda _name: "ffmpeg")
+
+    def fake_run(command, **_kwargs):
+        captured["command"] = command
+        Path(command[-1]).write_text(
+            "1\\n00:00:00,000 --> 00:00:01,000\\nسلام\\n",
+            encoding="utf-8",
+        )
+        return 0, "", ""
+
+    monkeypatch.setattr(media_module, "_run_cancellable", fake_run)
+    output = media_module.extract_subtitle_track(
+        media_file, subtitle_stream_index=3, output_dir=tmp_path / "exports"
+    )
+    command = captured["command"]
+
+    assert output.suffix == ".srt"
+    assert command[command.index("-map") + 1] == "0:3"
+    assert command[command.index("-c:s") + 1] == "copy"
+    assert "سلام" in output.read_text(encoding="utf-8")
+
+
+def test_extract_subtitle_track_rejects_bitmap_subtitles(tmp_path, monkeypatch):
+    media_file = tmp_path / "episode.mkv"
+    media_file.write_bytes(b"media")
+    monkeypatch.setattr(
+        media_module,
+        "probe_media",
+        lambda _path: {
+            "subtitle_streams": [
+                {
+                    "index": 5, "codec": "hdmv_pgs_subtitle",
+                    "extractable": False, "output_format": None,
+                }
+            ]
+        },
+    )
+
+    with pytest.raises(ValueError, match="without OCR"):
+        media_module.extract_subtitle_track(
+            media_file, subtitle_stream_index=5, output_dir=tmp_path
+        )
