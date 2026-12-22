@@ -119,7 +119,7 @@ GUI_MIN_HEIGHT = 640
 def validate_config() -> list[str]:
     """Return a list of configuration problems, if any.
 
-    Used by the CLI/GUI startup to surface misconfiguration early. Empty list
+    Used by GUI startup to surface misconfiguration early. Empty list
     means the configuration is usable.
     """
     problems: list[str] = []
