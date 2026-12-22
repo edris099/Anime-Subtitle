@@ -77,3 +77,80 @@ def test_parse_words_discards_invalid_timestamps():
     ])
     assert len(result) == 1
     assert result[0]["text"] == "good"
+
+
+
+def test_cloudflare_engine_skips_checkpointed_chunks_and_emits_new_checkpoint():
+    engine = CloudflareEngine(timeout=(3, 12))
+    calls = []
+    emitted = []
+    progress = []
+
+    saved_segment = {
+        "start": 0.2,
+        "end": 0.8,
+        "text": "saved chunk",
+        "chunk_index": 0,
+        "chunk_start": 0.0,
+        "chunk_end": 5.0,
+        "overlap_flags": [],
+        "review_reasons": [],
+        "review_level": "none",
+        "needs_review": False,
+        "timing_source": "vtt",
+    }
+    saved_report = {
+        "chunk": 0,
+        "language_mode": "auto",
+        "language": None,
+        "language_probability": None,
+        "raw_segment_count": 1,
+        "segment_count": 1,
+        "status": "success",
+    }
+
+    def fake_transcribe_one_chunk(
+        path, *, chunk_index, chunk_start, chunk_end, should_cancel=None
+    ):
+        calls.append((str(path), chunk_index))
+        return ([{
+            "start": chunk_start + 0.2,
+            "end": chunk_start + 0.8,
+            "text": "new chunk",
+            "chunk_index": chunk_index,
+            "chunk_start": chunk_start,
+            "chunk_end": chunk_end,
+            "overlap_flags": [],
+            "review_reasons": [],
+            "review_level": "none",
+            "needs_review": False,
+            "timing_source": "vtt",
+        }], 1)
+
+    engine._transcribe_one_chunk = fake_transcribe_one_chunk
+    try:
+        result = engine.transcribe_chunks(
+            [
+                {"path": "chunk0.wav", "start": 0.0, "end": 5.0},
+                {"path": "chunk1.wav", "start": 5.0, "end": 10.0},
+            ],
+            completed_chunks=[{
+                "index": 0,
+                "start": 0.0,
+                "end": 5.0,
+                "segments": [saved_segment],
+                "report": saved_report,
+            }],
+            on_chunk_result=emitted.append,
+            on_chunk_done=lambda: progress.append(True),
+        )
+    finally:
+        engine.close()
+
+    assert calls == [("chunk1.wav", 1)]
+    assert [segment["text"] for segment in result["segments"]] == [
+        "saved chunk", "new chunk"
+    ]
+    assert [record["index"] for record in result["completed_chunks"]] == [0, 1]
+    assert [record["index"] for record in emitted] == [1]
+    assert len(progress) == 2
