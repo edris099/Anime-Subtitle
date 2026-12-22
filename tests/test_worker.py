@@ -222,3 +222,54 @@ def test_subtitle_extraction_worker_removes_output_on_late_cancellation(
     events = worker.drain()
     assert [event.kind for event in events] == ["cancelled"]
     assert not output_path.exists()
+
+
+def test_subtitle_extraction_worker_forwards_cancellation_callback(
+    monkeypatch, tmp_path
+):
+    observed = {}
+
+    def fake_extract(*_args, **kwargs):
+        observed["should_cancel"] = kwargs["should_cancel"]
+        assert observed["should_cancel"]() is False
+        raise OperationCancelledError("PGS OCR cancelled during extraction")
+
+    monkeypatch.setattr(media_module, "extract_pgs_subtitle_track", fake_extract)
+    worker = SubtitleExtractionWorker(
+        SubtitleExtractionConfig(
+            media_path=str(tmp_path / "episode.mkv"),
+            subtitle_stream_index=4,
+            ocr_language="eng",
+        )
+    )
+
+    events = _run_and_join(worker)
+
+    assert callable(observed["should_cancel"])
+    assert [event.kind for event in events] == ["cancelled"]
+    assert events[0].message == "PGS OCR cancelled during extraction"
+
+
+def test_subtitle_extraction_worker_reports_ocr_failure_with_traceback(
+    monkeypatch, tmp_path
+):
+    def fake_extract(*_args, **_kwargs):
+        raise RuntimeError("OCR model could not be loaded")
+
+    monkeypatch.setattr(media_module, "extract_pgs_subtitle_track", fake_extract)
+    worker = SubtitleExtractionWorker(
+        SubtitleExtractionConfig(
+            media_path=str(tmp_path / "episode.mkv"),
+            subtitle_stream_index=4,
+            ocr_language="jpn",
+        )
+    )
+
+    events = _run_and_join(worker)
+
+    assert len(events) == 1
+    assert events[0].kind == "error"
+    assert events[0].error_type == "RuntimeError"
+    assert events[0].message == "OCR model could not be loaded"
+    assert "RuntimeError" in events[0].traceback_text
+
