@@ -30,6 +30,7 @@ from engines.offline import OfflineEngine
 from subtitle.srt import save_srt
 from subtitle.txt import save_txt
 from subtitle.vtt import save_vtt
+from subtitle.quality import analyze_subtitles
 from utils.audio import cleanup_chunks, extract_audio, split_audio
 from utils.logger import get_logger, setup_logging
 
@@ -560,6 +561,10 @@ def process_video(
     check_cancel("segment validation")
     notify("validating", total_chunks, total_chunks)
     segments = _validate_segments(engine_segments)
+    quality_report = analyze_subtitles(
+        segments,
+        engine_quality=result.get("quality_summary"),
+    )
     destination_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     destination_dir = destination_dir.expanduser().resolve()
     output_paths = _next_output_paths(video, engine_name, destination_dir, selected_formats)
@@ -590,6 +595,7 @@ def process_video(
 
     result["raw_segments"] = raw_segments
     result["segments"] = segments
+    result["quality_report"] = quality_report
     result["output_paths"] = {
         output_format: str(path) for output_format, path in output_paths.items()
     }
