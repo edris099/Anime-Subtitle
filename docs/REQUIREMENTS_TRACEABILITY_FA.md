@@ -46,7 +46,7 @@
 | MOD-007 | ✅ | مدل غایب هرگز در بارگذاری Offline دانلود نمی‌شود؛ GUI پیش از دانلود تأیید می‌گیرد و در صورت رد، هیچ دانلودی آغاز نمی‌شود. | `utils/model_manager.py · engines/offline.py · gui/interface.py · tests/test_model_manager.py · tests/test_offline.py` |
 | MOD-008 | ⬜ | مهلت ۶۰ ثانیه و انتخاب خودکار بهترین مدل نصب‌شده پیاده نشده است. | `gui/interface.py` |
 | MOD-009 | ✅ | بدون مدل نصب‌شده، اجرای آفلاین متوقف می‌شود؛ کاربر می‌تواند دانلود تأییدشده را آغاز کند یا موتور آنلاین را انتخاب کند. | `gui/interface.py · engines/offline.py · utils/model_manager.py · tests/test_offline.py` |
-| MOD-010 | 🟡 | وجود و غیرخالی بودن `model.bin` و `config.json` پیش از اجرا بررسی می‌شود؛ بررسی کامل هش/سلامت و تعمیر یا دانلود مجدد هدفمند هنوز وجود ندارد. | `utils/model_manager.py · engines/offline.py · gui/interface.py · tests/test_model_manager.py` |
+| MOD-010 | 🟡 | وجود `model.bin` غیرخالی، metadata ضروری در `config.json` قابل‌تجزیه و `tokenizer.json` قابل‌تجزیه پیش از اجرا بررسی می‌شود؛ بررسی checksum و تعمیر یا دانلود مجدد هدفمند هنوز وجود ندارد. | `utils/model_manager.py · engines/offline.py · gui/interface.py · tests/test_model_manager.py` |
 | MOD-011 | ⬜ | مدیریت حذف مدل‌های نصب‌شده و جلوگیری از حذف مدل فعال وجود ندارد. | `engines/offline.py` |
 | MOD-012 | ⬜ | جدول مقایسهٔ دقت، سرعت، حجم دانلود و RAM مدل‌ها وجود ندارد. | `gui/interface.py` |
 | MOD-013 | ✅ | آداپتور Cloudflare Workers AI برای @cf/openai/whisper وجود دارد. | `engines/cloudflare.py · tests/test_cloudflare.py` |
@@ -218,7 +218,7 @@
 
 ## ملاحظات مهم ممیزی
 
-1. **دانلود مدل:** مدل‌منیجر، بررسی cache به‌صورت local-only و دانلود پس از تأیید کاربر اضافه شده است. اعتبارسنجی فعلی وجود و غیرخالی بودن `model.bin` و `config.json` را بررسی می‌کند؛ بررسی کامل سلامت/هش و فهرست مدل‌های نصب‌شده هنوز باقی است.
+1. **دانلود مدل:** مدل‌منیجر، بررسی cache به‌صورت local-only و دانلود پس از تأیید کاربر اضافه شده است. اعتبارسنجی، وزن مدل، metadata ضروری Whisper و tokenizer را بررسی می‌کند؛ بررسی checksum و فهرست کامل مدل‌های نصب‌شده هنوز باقی است.
 2. **پاک‌سازی فایل موقت:** فایل صوتی استخراج‌شده و chunkها در پروژهٔ فعال به پوشه‌های audio/ و chunks/ و واسط‌های PGS OCR به temp/ هدایت می‌شوند و پس از پایان/لغو/شکست حفظ می‌شوند. رابط Temp files فهرست و حجم فایل‌ها را نشان می‌دهد و حذف دسته‌جمعی فقط پس از تأیید صریح و خارج از زمان اجرای worker انجام می‌شود؛ مسیر حذف به پوشه‌های audio/chunks/temp محدود است و ZIP پروژه نیز این واسط‌ها را کنار می‌گذارد.
 3. **تلاش مجدد آنلاین:** `engines/cloudflare.py` تأخیرهای retry را ثابت نگه داشته است؛ این نه تعداد پیش‌فرض پنج‌بارهٔ PRD است و نه از تنظیمات کاربر خوانده می‌شود.
 4. **Fallback:** رابط انتخاب موتور را دارد، اما سوییچ خودکار online→offline در شکست/قطع اینترنت وجود ندارد.
