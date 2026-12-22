@@ -1410,6 +1410,12 @@ class MainWindow(ctk.CTk):
         details = self._subtitle_track_details.get(selected_label, {})
         output_dir = self._output_dir_var.get().strip() or None
         if details.get("ocr_supported"):
+            if self._worker is not None and self._worker.is_running():
+                messagebox.showwarning(
+                    "Transcription in progress",
+                    "Wait for the current transcription to finish before starting PGS OCR.",
+                )
+                return
             if self._subtitle_worker is not None and self._subtitle_worker.is_running():
                 messagebox.showwarning(
                     "OCR already running",
@@ -1976,6 +1982,8 @@ class MainWindow(ctk.CTk):
         """Render completion, cancellation, or error from the background OCR worker."""
         self._extract_subtitle_button.configure(state="normal")
         self._set_running(False)
+        if self._closing:
+            return
         if event.kind == "done":
             output_path = event.result.get("output_path") if event.result else ""
             self._status_var.set("PGS OCR finished.")
