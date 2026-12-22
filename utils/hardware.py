@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import subprocess
 from dataclasses import dataclass
 
 
@@ -31,11 +32,14 @@ def get_device_capabilities(device: str) -> DeviceCapabilities:
 
     try:
         import ctranslate2
-    except ImportError:
+    except Exception as exc:
         return DeviceCapabilities(
             normalized,
             False,
-            message="CTranslate2 is not installed. Reinstall the application dependencies.",
+            message=(
+                "CTranslate2 could not be loaded. Reinstall the application dependencies "
+                f"and check for missing runtime libraries ({type(exc).__name__})."
+            ),
         )
 
     try:
@@ -102,6 +106,36 @@ def get_total_ram_gb() -> float | None:
         return None
 
 
+def get_cuda_memory_gb() -> float | None:
+    """Read the first NVIDIA GPU's total VRAM through nvidia-smi, when available."""
+    try:
+        completed = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=memory.total",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+    if completed.returncode != 0:
+        return None
+    first_line = next(
+        (line.strip() for line in completed.stdout.splitlines() if line.strip()),
+        "",
+    )
+    try:
+        return round(float(first_line) / 1024, 1)
+    except ValueError:
+        return None
+
+
 def get_model_resource_warning(model_size: str, device: str) -> str:
     """Return an advisory warning for unusually demanding model selections."""
     ram_gb = get_total_ram_gb()
@@ -119,6 +153,20 @@ def get_model_resource_warning(model_size: str, device: str) -> str:
             return (
                 f"large-v3 is a demanding model for CPU processing on "
                 f"{ram_gb:g} GB RAM. Processing may be very slow or run out of memory."
+            )
+
+    if device == "cuda":
+        vram_gb = get_cuda_memory_gb()
+        if vram_gb is not None and (
+            (model == "large-v3" and vram_gb < 6)
+            or (model == "medium" and vram_gb < 5)
+            or (model == "small" and vram_gb < 2.5)
+        ):
+            return (
+                f"The selected {model} model may be too demanding for the "
+                f"reported {vram_gb:g} GB GPU memory. Actual usage depends on "
+                "compute type and other running applications. Continue only "
+                "after checking available VRAM."
             )
 
     return ""
