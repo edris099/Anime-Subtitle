@@ -29,6 +29,8 @@ from typing import Any, Callable
 
 import customtkinter as ctk
 
+from engines.cloudflare import CloudflareEngine
+
 from core.projects import (
     backup_subtitle_file,
     build_resume_fingerprint,
@@ -561,6 +563,8 @@ class MainWindow(ctk.CTk):
         self._closing = False
         self._model_download_queue: queue.Queue[tuple[str, str, str]] = queue.Queue()
         self._model_download_thread: threading.Thread | None = None
+        self._cloud_check_queue: queue.Queue[tuple[str, str]] = queue.Queue()
+        self._cloud_check_thread: threading.Thread | None = None
 
         # StringVars
         self._video_var = ctk.StringVar()
@@ -840,6 +844,17 @@ class MainWindow(ctk.CTk):
         model_actions.grid(
             row=4, column=4, sticky="e", padx=(PAD_XS, PAD_MD), pady=(0, PAD_XS)
         )
+        self._cloud_check_button = ctk.CTkButton(
+            model_actions,
+            text="Test Cloudflare",
+            width=112,
+            height=28,
+            fg_color="transparent",
+            border_width=1,
+            text_color=color("text"),
+            command=self._test_cloudflare_connection,
+        )
+        self._cloud_check_button.pack(side="left", padx=(0, PAD_XS))
         self._download_model_button = ctk.CTkButton(
             model_actions,
             text="Download model",
@@ -1006,6 +1021,13 @@ class MainWindow(ctk.CTk):
             self._download_model_button.configure(state=state)
         if hasattr(self, "_model_inventory_button"):
             self._model_inventory_button.configure(state=state)
+        if hasattr(self, "_cloud_check_button"):
+            check_running = bool(
+                self._cloud_check_thread and self._cloud_check_thread.is_alive()
+            )
+            self._cloud_check_button.configure(
+                state="normal" if not offline and not check_running else "disabled"
+            )
 
         if not offline and self._language_var.get() != "auto":
             self._language_var.set("auto")
@@ -1919,6 +1941,80 @@ class MainWindow(ctk.CTk):
             wraplength=640,
         ).pack(anchor="w", padx=PAD_LG, pady=(0, PAD_LG))
 
+    def _test_cloudflare_connection(self) -> None:
+        """Test Cloudflare credentials and endpoint without uploading user media."""
+        if self._engine_var.get() != "cloudflare":
+            return
+        if self._cloud_check_thread and self._cloud_check_thread.is_alive():
+            return
+        if (self._worker and self._worker.is_running()) or (
+            self._subtitle_worker and self._subtitle_worker.is_running()
+        ):
+            return
+        if not has_credentials():
+            messagebox.showwarning(
+                "Cloudflare credentials missing",
+                "Save the Cloudflare Account ID and API Token before testing the connection.",
+                parent=self,
+            )
+            return
+        try:
+            connect_timeout = float(self._cloud_connect_timeout_var.get())
+            read_timeout = float(self._cloud_read_timeout_var.get())
+            if (
+                not math.isfinite(connect_timeout)
+                or not math.isfinite(read_timeout)
+                or connect_timeout <= 0
+                or read_timeout <= 0
+            ):
+                raise ValueError("Timeouts must be positive finite numbers.")
+        except (ValueError, OverflowError) as exc:
+            messagebox.showerror("Invalid Cloudflare timeout", str(exc), parent=self)
+            return
+
+        self._cloud_check_button.configure(state="disabled")
+        self._start_button.configure(state="disabled")
+        self._status_var.set("Testing Cloudflare connection…")
+
+        def check() -> None:
+            try:
+                with CloudflareEngine(
+                    timeout=(connect_timeout, read_timeout),
+                    retry_count=0,
+                ) as engine:
+                    result = engine.check_connection()
+            except Exception as exc:
+                self._cloud_check_queue.put(("error", str(exc)))
+            else:
+                kind = "ready" if result.get("ready") else "warning"
+                self._cloud_check_queue.put((kind, str(result.get("message", ""))))
+
+        self._cloud_check_thread = threading.Thread(
+            target=check,
+            name="AnimeSubtitleCloudflareCheck",
+            daemon=False,
+        )
+        self._cloud_check_thread.start()
+
+    def _handle_cloud_check_event(self, event: tuple[str, str]) -> None:
+        if self._closing:
+            return
+        kind, detail = event
+        self._refresh_engine_dependent_state()
+        if not (self._worker and self._worker.is_running()) and not (
+            self._model_download_thread and self._model_download_thread.is_alive()
+        ):
+            self._start_button.configure(state="normal")
+        if kind == "ready":
+            self._status_var.set("Cloudflare connection verified.")
+            messagebox.showinfo("Cloudflare connection", detail, parent=self)
+        elif kind == "warning":
+            self._status_var.set("Cloudflare reachable, but not ready.")
+            messagebox.showwarning("Cloudflare connection", detail, parent=self)
+        else:
+            self._status_var.set("Cloudflare connection test failed.")
+            messagebox.showerror("Cloudflare connection failed", detail, parent=self)
+
     def _download_selected_model(self) -> None:
         """Download the selected offline model only after explicit confirmation."""
         if self._engine_var.get() != "offline":
@@ -2259,6 +2355,14 @@ class MainWindow(ctk.CTk):
             self._model_inventory_button.configure(
                 state="normal" if enabled else "disabled"
             )
+        if hasattr(self, "_cloud_check_button"):
+            check_running = bool(
+                self._cloud_check_thread and self._cloud_check_thread.is_alive()
+            )
+            enabled = not running and not check_running and self._engine_var.get() == "cloudflare"
+            self._cloud_check_button.configure(
+                state="normal" if enabled else "disabled"
+            )
 
     # ------------------------------------------------------------------ #
     # Event loop
@@ -2271,6 +2375,13 @@ class MainWindow(ctk.CTk):
             except queue.Empty:
                 break
             self._handle_model_download_event(model_event)
+
+        while True:
+            try:
+                cloud_event = self._cloud_check_queue.get_nowait()
+            except queue.Empty:
+                break
+            self._handle_cloud_check_event(cloud_event)
 
         worker = self._worker
         if worker is not None:
@@ -2580,7 +2691,10 @@ class MainWindow(ctk.CTk):
         model_download_running = bool(
             self._model_download_thread and self._model_download_thread.is_alive()
         )
-        if transcription_running or subtitle_ocr_running or model_download_running:
+        cloud_check_running = bool(
+            self._cloud_check_thread and self._cloud_check_thread.is_alive()
+        )
+        if transcription_running or subtitle_ocr_running or model_download_running or cloud_check_running:
             prompt = (
                 "A model download is running and cannot be cancelled safely. "
                 "Wait for it to finish and then close?"
@@ -2609,7 +2723,10 @@ class MainWindow(ctk.CTk):
         model_download_running = bool(
             self._model_download_thread and self._model_download_thread.is_alive()
         )
-        if transcription_running or subtitle_ocr_running or model_download_running:
+        cloud_check_running = bool(
+            self._cloud_check_thread and self._cloud_check_thread.is_alive()
+        )
+        if transcription_running or subtitle_ocr_running or model_download_running or cloud_check_running:
             self.after(_POLL_INTERVAL_MS, self._wait_for_worker_shutdown)
             return
 
@@ -2619,6 +2736,8 @@ class MainWindow(ctk.CTk):
             self._subtitle_worker._thread.join(timeout=0)
         if self._model_download_thread is not None:
             self._model_download_thread.join(timeout=0)
+        if self._cloud_check_thread is not None:
+            self._cloud_check_thread.join(timeout=0)
         self._finalize_close()
 
     def _finalize_close(self) -> None:
