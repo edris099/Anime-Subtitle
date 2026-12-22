@@ -1681,6 +1681,7 @@ class MainWindow(ctk.CTk):
                 "device": config.device if config.engine_name == "offline" else None,
                 "compute_type": config.compute_type if config.engine_name == "offline" else None,
                 "language": config.language if config.engine_name == "offline" else None,
+                "initial_prompt": config.initial_prompt if config.engine_name == "offline" else None,
                 "chunk_length": config.chunk_length,
                 "overlap": config.overlap,
                 "audio_stream_index": config.audio_stream_index,
