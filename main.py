@@ -202,6 +202,7 @@ def process_video(
         resume_checkpoint: dict[str, Any] | None = None,
         checkpoint_callback: Callable[[dict[str, Any] | None], None] | None = None,
         review_callback: Callable[[dict[str, Any]], bool] | None = None,
+        project_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Transcribe a video and save a new SRT file.
 
