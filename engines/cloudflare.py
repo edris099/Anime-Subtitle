@@ -32,14 +32,21 @@ from engines.base import TranscriptionEngine
 from core.models import Segment, TranscriptionResult
 from core.exceptions import OperationCancelledError, TranscriptionError
 
-from config import CLOUDFLARE_API_URL
+from config import (
+    CLOUDFLARE_API_URL,
+    CLOUDFLARE_CONNECT_TIMEOUT_SECONDS,
+    CLOUDFLARE_READ_TIMEOUT_SECONDS,
+    CLOUDFLARE_RETRY_COUNT,
+)
 from utils.logger import get_logger
 from utils.security import get_credentials
 
 _logger = get_logger("engines.cloudflare")
 
 
-DEFAULT_TIMEOUT = (15, 180)
+DEFAULT_TIMEOUT = (CLOUDFLARE_CONNECT_TIMEOUT_SECONDS, CLOUDFLARE_READ_TIMEOUT_SECONDS)
+DEFAULT_RETRY_COUNT = CLOUDFLARE_RETRY_COUNT
+RETRY_DELAY_SECONDS: tuple[float, ...] = (2.0, 5.0, 10.0, 20.0, 30.0)
 MIN_FUZZY_TEXT_LENGTH = 8
 POSSIBLE_DUPLICATE_SIMILARITY = 0.75
 MIN_OVERLAP_RATIO = 0.50
@@ -65,6 +72,10 @@ class CloudflareAPIError(CloudflareError):
     def __init__(self, message: str, status_code: int | None = None):
         super().__init__(message)
         self.status_code = status_code
+
+
+class CloudflareTransientError(CloudflareAPIError):
+    """A network/temporary service failure remaining after configured retries."""
 
 
 class CloudflareAuthenticationError(CloudflareAPIError):
@@ -397,6 +408,7 @@ class CloudflareEngine(TranscriptionEngine):
     def __init__(
         self,
         timeout: int | float | tuple[float, float] = DEFAULT_TIMEOUT,
+        retry_count: int = DEFAULT_RETRY_COUNT,
         session: requests.Session | None = None,
     ) -> None:
         raw_timeouts = timeout if isinstance(timeout, tuple) else (timeout,)
@@ -414,8 +426,12 @@ class CloudflareEngine(TranscriptionEngine):
         ):
             raise ValueError("timeout values must be finite and positive.")
 
+        if isinstance(retry_count, bool) or not isinstance(retry_count, int) or not 0 <= retry_count <= 10:
+            raise ValueError("retry_count must be an integer between 0 and 10.")
+
         self.last_report: dict[str, Any] | None = None
         self.timeout = timeout
+        self.retry_count = retry_count
         self.session = session or requests.Session()
         self._url: str | None = None
         self._headers: dict[str, str] | None = None
@@ -621,6 +637,9 @@ class CloudflareEngine(TranscriptionEngine):
             except (CloudflareConfigurationError, CloudflareAuthenticationError) as exc:
                 _logger.error("Cloudflare auth/config failed: %s", exc)
                 raise
+            except CloudflareTransientError:
+                # Abort so the orchestrator can switch to a compatible local model.
+                raise
             except CloudflareAPIError as exc:
                 if exc.status_code == 429:
                     _logger.warning("Cloudflare rate limited (429); aborting.")
@@ -794,7 +813,10 @@ class CloudflareEngine(TranscriptionEngine):
 
         self._prepare_credentials()
 
-        attempts: list[float] = [0.0] + list(TRANSIENT_RETRY_DELAYS)
+        attempts = [0.0] + [
+            RETRY_DELAY_SECONDS[min(index, len(RETRY_DELAY_SECONDS) - 1)]
+            for index in range(self.retry_count)
+        ]
         response: requests.Response | None = None
         last_network_error: Exception | None = None
 
@@ -822,8 +844,9 @@ class CloudflareEngine(TranscriptionEngine):
                         len(attempts),
                     )
                     continue
-                raise CloudflareAPIError(
-                    "Cloudflare request timed out. Try again or use smaller audio chunks."
+                raise CloudflareTransientError(
+                    "Cloudflare request timed out after configured retries. "
+                    "The connection may be unavailable."
                 ) from exc
             except requests.RequestException as exc:
                 last_network_error = exc
@@ -835,8 +858,9 @@ class CloudflareEngine(TranscriptionEngine):
                         exc.__class__.__name__,
                     )
                     continue
-                raise CloudflareAPIError(
-                    f"Could not connect to Cloudflare: {exc.__class__.__name__}."
+                raise CloudflareTransientError(
+                    f"Could not connect to Cloudflare after configured retries: "
+                    f"{exc.__class__.__name__}."
                 ) from exc
 
             if (
@@ -856,11 +880,11 @@ class CloudflareEngine(TranscriptionEngine):
 
         if response is None:
             if isinstance(last_network_error, Exception):
-                raise CloudflareAPIError(
-                    f"Could not connect to Cloudflare: "
+                raise CloudflareTransientError(
+                    f"Could not connect to Cloudflare after configured retries: "
                     f"{last_network_error.__class__.__name__}."
                 ) from last_network_error
-            raise CloudflareAPIError("Cloudflare request failed after retries.")
+            raise CloudflareTransientError("Cloudflare request failed after configured retries.")
 
         try:
             payload = response.json()
@@ -873,6 +897,8 @@ class CloudflareEngine(TranscriptionEngine):
             message = self._format_api_errors(payload, response.status_code)
             if response.status_code in (401, 403):
                 raise CloudflareAuthenticationError(message, response.status_code)
+            if response.status_code in TRANSIENT_HTTP_STATUSES:
+                raise CloudflareTransientError(message, response.status_code)
             raise CloudflareAPIError(message, response.status_code)
 
         if not isinstance(payload, dict):
