@@ -588,6 +588,9 @@ class MainWindow(ctk.CTk):
         self._sync_offset_var = ctk.StringVar(value="0")
         self._engine_var = ctk.StringVar(value="offline")
         self._model_var = ctk.StringVar(value=DEFAULT_MODEL)
+        self._model_selection_user_changed = False
+        self._auto_model_selection_job = None
+        self._auto_model_selection_ready = False
         self._device_var = ctk.StringVar(value="cpu")
         self._compute_type_var = ctk.StringVar(value="int8")
         self._language_var = ctk.StringVar(value="auto")
@@ -783,7 +786,7 @@ class MainWindow(ctk.CTk):
             parent,
             variable=self._model_var,
             values=["tiny", "base", "small", "medium", "large-v3"],
-            command=lambda _value: self._refresh_hardware_status(),
+            command=self._on_model_selected,
         )
         self._model_menu.grid(row=2, column=1, sticky="ew", pady=PAD_XS)
 
@@ -1156,6 +1159,8 @@ class MainWindow(ctk.CTk):
         settings = project.get("settings") or {}
         if isinstance(settings, dict):
             self._engine_var.set(settings.get("engine", self._engine_var.get()))
+            if settings.get("model_size"):
+                self._model_selection_user_changed = True
             self._model_var.set(settings.get("model_size", self._model_var.get()))
             self._device_var.set(settings.get("device", self._device_var.get()))
             self._compute_type_var.set(
@@ -2285,6 +2290,67 @@ class MainWindow(ctk.CTk):
             cloudflare_read_timeout=cloud_read_timeout,
         )
 
+    def _on_model_selected(self, _value: str) -> None:
+        """Respect an explicit model choice and cancel any pending auto-selection."""
+        self._model_selection_user_changed = True
+        if self._auto_model_selection_job is not None:
+            try:
+                self.after_cancel(self._auto_model_selection_job)
+            except Exception:
+                pass
+            self._auto_model_selection_job = None
+            self._start_button.configure(state="normal")
+            self._status_var.set("Manual model selection retained.")
+        self._refresh_hardware_status()
+
+    def _wait_for_auto_model_selection(self) -> bool:
+        """Wait up to 60 seconds for a manual choice when multiple models fit."""
+        if (
+            self._engine_var.get() != "offline"
+            or self._model_selection_user_changed
+            or self._auto_model_selection_ready
+        ):
+            return False
+        try:
+            inventory = list_cached_models()
+            recommendation, assessments = recommend_installed_model(
+                inventory, self._device_var.get(), self._compute_type_var.get()
+            )
+        except Exception as exc:
+            _logger.warning("Could not evaluate automatic model selection: %s", exc)
+            return False
+
+        compatible = [
+            name for name, result in assessments.items()
+            if result.get("status") == "compatible"
+        ]
+        if len(compatible) < 2 or recommendation is None:
+            return False
+
+        self._start_button.configure(state="disabled")
+        self._status_var.set(
+            "Choose an installed compatible model within 60 seconds; "
+            f"otherwise {recommendation} will be selected automatically."
+        )
+        self._auto_model_selection_job = self.after(
+            60_000, self._apply_auto_model_selection, recommendation
+        )
+        return True
+
+    def _apply_auto_model_selection(self, recommendation: str) -> None:
+        """Apply the best installed compatible model after the 60-second grace period."""
+        self._auto_model_selection_job = None
+        if self._closing or self._model_selection_user_changed:
+            return
+        self._model_var.set(recommendation)
+        self._auto_model_selection_ready = True
+        self._status_var.set(
+            f"No manual model choice was made; selected installed model {recommendation}."
+        )
+        self._refresh_hardware_status()
+        self._start_button.configure(state="normal")
+        self._on_start()
+
     def _on_start(self) -> None:
         if self._worker and self._worker.is_running():
             return
@@ -2294,6 +2360,8 @@ class MainWindow(ctk.CTk):
             return
 
         if config.engine_name == "offline":
+            if self._wait_for_auto_model_selection():
+                return
             try:
                 cached_model = find_cached_model(config.model_size)
             except Exception as exc:
@@ -2804,6 +2872,12 @@ class MainWindow(ctk.CTk):
         self._finalize_close()
 
     def _finalize_close(self) -> None:
+        if self._auto_model_selection_job is not None:
+            try:
+                self.after_cancel(self._auto_model_selection_job)
+            except Exception:
+                pass
+            self._auto_model_selection_job = None
         if self._current_project:
             self._save_project_state(status="closed")
         if self._poll_job is not None:
