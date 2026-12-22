@@ -10,7 +10,7 @@ python main.py
 
 Create or open a local project before starting transcription. Each project has its own exports, temporary work folders, transcripts, translations, reports, and backups. Project metadata and processing history are stored locally under the user's application data folder. Source media is referenced by path and is not copied into the project unless you explicitly include it in a ZIP export.
 
-Video and audio files use the same chunked transcription pipeline. Audio-only files are converted to the internal WAV format by FFmpeg before chunking; the source file is not modified. FFprobe inspects the selected media and supplies the metadata and audio-track list shown in the GUI.
+Video and audio files use the same chunked transcription pipeline. Audio-only files are converted to the internal WAV format by FFmpeg before chunking; the source file is not modified. FFprobe inspects the selected media and supplies the metadata and audio-track list shown in the GUI. Before processing, the app checks available space on the project drive. If free space is below a conservative estimate based on source-file size plus a working reserve, it asks whether to continue. This estimate is advisory and cannot guarantee the exact temporary space required.
 
 | Control | Description |
 |---|---|
