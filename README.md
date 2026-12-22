@@ -109,7 +109,7 @@ Use **New project**, **Open**, or **Recent** in the application header. Project 
 - TXT contains only the original engine transcript text, without cue numbers or timestamps.
 - Existing exports are not overwritten; a numbered filename is selected when needed.
 - The output folder can be changed in the GUI.
-- Extracted audio and chunk files are retained after processing, cancellation, and failure. They are removed only through an explicit, confirmed cleanup action.
+- Project runs store extracted audio and chunk files under the project's `audio/` and `chunks/` folders and retain them after processing, cancellation, and failure. PGS OCR intermediates are retained under `temp/`. Use **Temp files** to review and delete the active project's retained intermediates; deletion requires explicit confirmation and is unavailable while a worker is running. Standalone runs retain intermediates in the application output folder.
 - The media picker includes video formats and MP3, WAV, and FLAC audio files.
 - Embedded SubRip, ASS/SSA, WebVTT, and MOV_TEXT subtitle tracks can be extracted; bitmap subtitle tracks are identified but require OCR for text conversion.
 - External subtitle files can be shifted by a signed number of seconds and saved as SRT or WebVTT.
