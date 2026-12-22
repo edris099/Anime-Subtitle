@@ -50,7 +50,7 @@ flowchart TD
 | `engines/cloudflare.py` | Cloudflare HTTP requests, retry handling, response parsing, and chunk reports. |
 | `utils/audio.py` | FFmpeg execution, selected-stream audio extraction, chunking, cancellation, and cleanup. |
 | `utils/media.py` | FFprobe container, duration, video, audio, and subtitle-stream inspection; safe extraction of text-based subtitles and optional PGS-to-SRT OCR orchestration. |
-| `utils/hardware.py` | Windows hardware capability checks and validation of the selected CPU/CUDA compute type. |
+| `utils/hardware.py` | Windows hardware capability checks and validation of the selected CPU/CUDA compute type. |\n| `utils/model_manager.py` | Local-only Faster-Whisper cache lookup, minimal model-file validation, and explicit-consent model download. |
 | `utils/security.py` | OS keyring credential storage and environment fallback. |
 | `subtitle/srt.py` | SRT timestamp formatting, validation, and export. |
 | `subtitle/vtt.py` | WebVTT timestamp formatting, validation, and export. |
@@ -70,7 +70,7 @@ flowchart TD
 - Optional PGS OCR is delegated to the pgsrip RapidOCR backend in a cancellable background subprocess; the output is atomically published only after a non-empty SRT is produced, then parsed into the same editable subtitle session as external SRT/VTT imports.
 - Direct audio input and video audio extraction both normalize to mono 16 kHz PCM WAV before chunking.
 - Long audio is processed in overlapping chunks.
-- GUI transcription runs in a worker thread.
+- GUI transcription runs in a worker thread. Faster-Whisper model lookup is local-only; a missing model is rejected before inference, and the GUI starts a background download only after the user confirms. Model downloads are not cancellable once started, so application shutdown waits for the download to finish.\n- Current model validation checks for non-empty `model.bin` and `config.json`; checksum verification, full installed-model inventory, and safe repair/removal are not yet implemented.
 - Each transcription run is associated with a local project. Project manifests store settings, output locations, status, and bounded history entries.
 - Successful chunk transcripts/reports are atomically persisted to a separate resume file. The checkpoint fingerprint binds recovery to the source file metadata and processing settings; completed chunks are skipped on subsequent runs.
 - Progress, pre-export review requests, and result events return to the GUI thread through a queue. The worker waits for explicit approval before writing subtitle exports; declining keeps completed chunk checkpoints for an export retry.
