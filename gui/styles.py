@@ -75,6 +75,7 @@ def color(name: str) -> str:
         "sidebar": ("#eef0f6", "#121622"),
         "preview": ("#e5e7eb", "#090c12"),
         "timeline": ("#f1f3f8", "#141925"),
+        "selection": ("#ddd6fe", "#4c1d95"),
         "hover": ("#e5e7eb", "#252b3a"),
         "accent_hover": (COLOR_ACCENT_HOVER, COLOR_ACCENT_HOVER),
         "text": (COLOR_TEXT_LIGHT, COLOR_TEXT_DARK),
