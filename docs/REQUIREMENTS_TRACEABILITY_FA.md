@@ -51,10 +51,10 @@
 | MOD-012 | ⬜ | جدول مقایسهٔ دقت، سرعت، حجم دانلود و RAM مدل‌ها وجود ندارد. | `gui/interface.py` |
 | MOD-013 | ✅ | آداپتور Cloudflare Workers AI برای @cf/openai/whisper وجود دارد. | `engines/cloudflare.py · tests/test_cloudflare.py` |
 | MOD-014 | ⬜ | دکمه/مرحلهٔ مستقل برای آزمایش اتصال آنلاین پیش از پردازش وجود ندارد. | `engines/cloudflare.py · gui/interface.py` |
-| MOD-015 | ⬜ | retry و timeout قابل تنظیم نیستند؛ مقادیر فعلی ثابت‌اند و تعداد تلاش‌ها با مقدار پیش‌فرض PRD (پنج بار retry) یکسان نیست. | `engines/cloudflare.py` |
-| MOD-016 | ⬜ | پس از پنج تلاش ناموفق، انتقال خودکار به موتور آفلاین وجود ندارد. | `main.py · engines/cloudflare.py` |
-| MOD-017 | ⬜ | قطع اینترنت هنگام پردازش باعث انتقال مدیریت‌شده به آفلاین یا توقف منتظر انتخاب کاربر نمی‌شود؛ خطای موتور آنلاین به مسیر کاربر برمی‌گردد. | `engines/cloudflare.py · gui/worker.py` |
-| MOD-018 | 🟡 | برنامه به‌صورت خودکار از آفلاین به آنلاین برنمی‌گردد؛ اما سازوکار انتقال آنلاین→آفلاین هم هنوز ساخته نشده است. | `gui/interface.py · main.py` |
+| MOD-015 | ✅ | تعداد retry (پیش‌فرض پنج بار) و timeout اتصال/خواندن از رابط قابل تنظیم‌اند؛ اعتبارسنجی ورودی و تست مقادیر نیز اضافه شده است. | `config.py · engines/cloudflare.py · gui/interface.py · tests/test_cloudflare.py` |
+| MOD-016 | 🟡 | پس از پایان retryهای خطای گذرا، اگر مدل انتخاب‌شده به‌صورت محلی نصب و معتبر باشد انتقال خودکار انجام می‌شود؛ آزمون یکپارچهٔ واقعی سرویس هنوز لازم است. | `main.py · engines/cloudflare.py · utils/model_manager.py · tests/test_main.py` |
+| MOD-017 | 🟡 | خطای اتصال/timeout پس از retryها به orchestrator منتقل می‌شود و در صورت وجود مدل محلی معتبر، fallback انجام می‌شود؛ نبود مدل با خطای روشن متوقف می‌شود. تست قطع اینترنت واقعی هنوز لازم است. | `engines/cloudflare.py · main.py · gui/worker.py · tests/test_main.py` |
+| MOD-018 | ✅ | پس از fallback، موتور فعال Offline باقی می‌ماند؛ هیچ پایش اتصال یا انتقال خودکار برگشتی به Cloudflare وجود ندارد. | `main.py · gui/interface.py · tests/test_main.py` |
 
 ### 7. ورودی رسانه، بررسی فایل و ترک‌ها
 
