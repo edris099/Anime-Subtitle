@@ -623,122 +623,222 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
     # ------------------------------------------------------------------ #
 
     def _build_layout(self) -> None:
-        self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(3, weight=1)  # results
+        """Build the application shell with navigation and a focused editing workspace."""
+        self.grid_columnconfigure(0, weight=0, minsize=196)
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(1, weight=1)
 
-        # Project workspace: a distinct title and compact command toolbar.
-        header = ctk.CTkFrame(self, fg_color=color("panel"), corner_radius=RADIUS_MD)
-        header.grid(row=0, column=0, sticky="ew", padx=PAD_LG, pady=(PAD_LG, PAD_SM))
+        # Global header
+        header = ctk.CTkFrame(self, fg_color=color("panel"), corner_radius=0, height=76)
+        header.grid(row=0, column=0, columnspan=2, sticky="ew")
+        header.grid_propagate(False)
         header.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(header, text="AnimeSubtitle", font=FONT_TITLE,
-                     text_color=color("text")).grid(
-            row=0, column=0, sticky="w", padx=PAD_MD, pady=(PAD_SM, 0)
-        )
-        ctk.CTkLabel(header, text="Subtitle workspace", font=FONT_SMALL,
-                     text_color=color("muted")).grid(
-            row=1, column=0, sticky="w", padx=PAD_MD, pady=(0, PAD_SM)
-        )
+        brand = ctk.CTkFrame(header, fg_color="transparent")
+        brand.grid(row=0, column=0, sticky="w", padx=PAD_LG, pady=PAD_SM)
+        ctk.CTkLabel(
+            brand, text="AnimeSubtitle", font=("Segoe UI", 21, "bold"),
+            text_color=color("text"),
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            brand, text="LOCAL-FIRST SUBTITLE STUDIO", font=("Segoe UI", 9, "bold"),
+            text_color=color("muted"),
+        ).pack(anchor="w", pady=(1, 0))
+
         toolbar = ctk.CTkFrame(header, fg_color="transparent")
-        toolbar.grid(row=0, column=1, rowspan=2, sticky="e", padx=PAD_MD, pady=PAD_SM)
-        for index, (label, action) in enumerate((
+        toolbar.grid(row=0, column=1, sticky="e", padx=PAD_LG, pady=PAD_SM)
+        for label, action in (
             ("New project", self._create_new_project),
-            ("Open", self._open_project_dialog),
+            ("Open project", self._open_project_dialog),
             ("Recent", self._show_project_history),
-            ("Project ZIP", self._export_current_project),
+            ("Export ZIP", self._export_current_project),
             ("Temp files", self._manage_temporary_files),
             ("Credentials", self._open_credentials),
-            ("Log", self._toggle_log),
-        )):
+            ("Activity log", self._toggle_log),
+        ):
             ctk.CTkButton(
-                toolbar, text=label, width=76, height=30,
-                fg_color="transparent" if index else color("accent"),
-                border_width=1, text_color=color("text") if index else "#ffffff",
-                command=action,
-            ).grid(row=index // 4, column=index % 4, sticky="ew",
-                   padx=PAD_XS, pady=PAD_XS)
+                toolbar, text=label, height=34, corner_radius=8,
+                fg_color="transparent", border_width=1,
+                border_color=color("border"), text_color=color("text"),
+                hover_color=color("hover"), command=action,
+            ).pack(side="left", padx=3)
 
-        # Separate workflows into independently scrollable workspace pages.
-        settings = ctk.CTkTabview(self, height=245, corner_radius=RADIUS_MD)
-        settings.grid(row=1, column=0, sticky="ew", padx=PAD_LG, pady=PAD_SM)
+        # Persistent left navigation
+        sidebar = ctk.CTkFrame(self, fg_color=color("sidebar"), corner_radius=0, width=196)
+        sidebar.grid(row=1, column=0, sticky="nsew")
+        sidebar.grid_propagate(False)
+        ctk.CTkLabel(
+            sidebar, text="WORKSPACE", font=("Segoe UI", 10, "bold"),
+            text_color=color("muted"),
+        ).pack(anchor="w", padx=18, pady=(22, 10))
+
+        # Main work area
+        workspace = ctk.CTkFrame(self, fg_color=color("bg"), corner_radius=0)
+        workspace.grid(row=1, column=1, sticky="nsew", padx=(0, PAD_LG), pady=PAD_MD)
+        workspace.grid_columnconfigure(0, weight=1)
+        workspace.grid_rowconfigure(3, weight=1)
+
+        settings = ctk.CTkTabview(
+            workspace, height=230, corner_radius=RADIUS_LG,
+            segmented_button_selected_color=color("accent"),
+            segmented_button_selected_hover_color=color("accent_hover"),
+            segmented_button_unselected_color=color("panel"),
+            segmented_button_unselected_hover_color=color("hover"),
+        )
+        settings.grid(row=0, column=0, sticky="ew", pady=(0, PAD_SM))
+        self._settings_tabs = settings
         self._settings_pages = {}
-        for title in ("Media", "Processing", "Export", "Subtitle tools"):
+        page_titles = ("Media", "Processing", "Export", "Subtitle tools")
+        for title in page_titles:
             page = settings.add(title)
             page.grid_columnconfigure(0, weight=1)
-            content = ctk.CTkScrollableFrame(page, height=180, fg_color="transparent")
+            content = ctk.CTkScrollableFrame(page, height=176, fg_color="transparent")
             content.grid(row=0, column=0, sticky="nsew")
             content.grid_columnconfigure(1, weight=1)
             content.grid_columnconfigure(3, weight=1)
             self._settings_pages[title] = content
+            ctk.CTkButton(
+                sidebar, text=title, height=40, anchor="w", corner_radius=8,
+                fg_color="transparent", hover_color=color("hover"),
+                text_color=color("text"),
+                command=lambda name=title: settings.set(name),
+            ).pack(fill="x", padx=10, pady=3)
         self._build_settings_row(self._settings_pages["Media"])
 
-        # Action bar
-        actions = ctk.CTkFrame(self, fg_color="transparent")
-        actions.grid(row=2, column=0, sticky="ew", padx=PAD_LG, pady=(PAD_SM, 0))
-        actions.grid_columnconfigure(0, weight=1)
+        ctk.CTkFrame(sidebar, height=1, fg_color=color("border")).pack(
+            fill="x", padx=16, pady=16
+        )
+        ctk.CTkLabel(
+            sidebar, text="PROJECT", font=("Segoe UI", 10, "bold"),
+            text_color=color("muted"),
+        ).pack(anchor="w", padx=18, pady=(0, 8))
+        for label, action in (
+            ("Model library", self._show_model_inventory),
+            ("Credentials", self._open_credentials),
+            ("Activity log", self._toggle_log),
+        ):
+            ctk.CTkButton(
+                sidebar, text=label, height=34, anchor="w", corner_radius=8,
+                fg_color="transparent", hover_color=color("hover"),
+                text_color=color("muted"), command=action,
+            ).pack(fill="x", padx=10, pady=2)
 
+        # Processing controls and live status
+        control_row = ctk.CTkFrame(workspace, fg_color="transparent")
+        control_row.grid(row=1, column=0, sticky="ew", pady=(0, PAD_SM))
+        control_row.grid_columnconfigure(0, weight=1)
+        self._status_chip = ctk.CTkLabel(
+            control_row, textvariable=self._status_var, anchor="w",
+            font=FONT_SMALL, text_color=color("muted"),
+        )
+        self._status_chip.grid(row=0, column=0, sticky="w", padx=PAD_XS)
         self._start_button = ctk.CTkButton(
-            actions, text="Start", width=140, height=40, font=FONT_BUTTON,
-            command=self._on_start,
+            control_row, text="▶  Start transcription", width=190, height=40,
+            font=FONT_BUTTON, corner_radius=9, command=self._on_start,
         )
-        self._start_button.grid(row=0, column=0, sticky="e", padx=(0, PAD_SM))
-
+        self._start_button.grid(row=0, column=1, sticky="e", padx=(PAD_SM, PAD_XS))
         self._cancel_button = ctk.CTkButton(
-            actions, text="Cancel", width=120, height=40, font=FONT_BUTTON,
-            fg_color=color("error"), hover_color="#b91c1c",
-            command=self._on_cancel, state="disabled",
+            control_row, text="Cancel", width=100, height=40,
+            font=FONT_BUTTON, corner_radius=9, fg_color=color("error"),
+            hover_color="#b91c1c", command=self._on_cancel, state="disabled",
         )
-        self._cancel_button.grid(row=0, column=1, sticky="e")
+        self._cancel_button.grid(row=0, column=2, sticky="e", padx=PAD_XS)
 
-        # Progress
-        progress_frame = ctk.CTkFrame(actions, fg_color="transparent")
-        progress_frame.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(PAD_SM, 0))
-        progress_frame.grid_columnconfigure(0, weight=1)
-
-        self._progress_bar = ctk.CTkProgressBar(progress_frame, height=10)
-        self._progress_bar.grid(row=0, column=0, sticky="ew", pady=(0, PAD_XS))
+        progress_card = ctk.CTkFrame(
+            workspace, fg_color=color("panel"), corner_radius=RADIUS_MD
+        )
+        progress_card.grid(row=2, column=0, sticky="ew", pady=(0, PAD_SM))
+        progress_card.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(
+            progress_card, text="PROCESSING", font=("Segoe UI", 9, "bold"),
+            text_color=color("muted"),
+        ).grid(row=0, column=0, sticky="w", padx=PAD_MD, pady=(PAD_SM, 0))
+        self._progress_bar = ctk.CTkProgressBar(progress_card, height=8)
+        self._progress_bar.grid(row=1, column=0, sticky="ew", padx=PAD_MD, pady=PAD_SM)
         self._progress_bar.set(0)
 
-        ctk.CTkLabel(
-            progress_frame, textvariable=self._status_var, font=FONT_SMALL,
-            text_color=color("muted"), anchor="w",
-        ).grid(row=1, column=0, sticky="w")
-
-        # Results
+        # Results workspace: preview/metadata alongside transcript and cue timeline.
         self._results_frame = ctk.CTkFrame(
-            self, fg_color=color("panel"), corner_radius=RADIUS_MD
+            workspace, fg_color=color("panel"), corner_radius=RADIUS_LG
         )
-        self._results_frame.grid(row=3, column=0, sticky="nsew", padx=PAD_LG, pady=PAD_SM)
-        self._results_frame.grid_columnconfigure(0, weight=1)
+        self._results_frame.grid(row=3, column=0, sticky="nsew", pady=(0, PAD_SM))
+        self._results_frame.grid_columnconfigure(1, weight=1)
         self._results_frame.grid_rowconfigure(1, weight=1)
 
         results_header = ctk.CTkFrame(self._results_frame, fg_color="transparent")
-        results_header.grid(row=0, column=0, columnspan=3, sticky="ew",
+        results_header.grid(row=0, column=0, columnspan=2, sticky="ew",
                             padx=PAD_MD, pady=(PAD_MD, PAD_SM))
         results_header.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(
-            results_header, text="Results", font=FONT_SUBTITLE,
+            results_header, text="Subtitle workspace", font=FONT_SUBTITLE,
             text_color=color("text"),
         ).grid(row=0, column=0, sticky="w")
-
         ctk.CTkButton(
-            results_header, text="Edit / translate cues", width=160,
+            results_header, text="Edit cues", width=110, height=32,
             fg_color="transparent", border_width=1, text_color=color("text"),
             command=self._open_cue_editor,
-        ).grid(row=0, column=1, sticky="e", padx=PAD_XS)
+        ).grid(row=0, column=1, padx=PAD_XS)
         ctk.CTkButton(
-            results_header, text="Import translation TXT", width=160,
+            results_header, text="Import translation", width=145, height=32,
             fg_color="transparent", border_width=1, text_color=color("text"),
             command=self._import_translation_txt,
-        ).grid(row=0, column=2, sticky="e", padx=PAD_XS)
+        ).grid(row=0, column=2, padx=PAD_XS)
 
-        self._results_text = ctk.CTkTextbox(
-            self._results_frame, font=FONT_MONO, wrap="word",
+        preview = ctk.CTkFrame(
+            self._results_frame, fg_color=color("preview"), corner_radius=RADIUS_MD
         )
-        self._results_text.grid(row=1, column=0, columnspan=3, sticky="nsew", padx=PAD_MD, pady=(0, PAD_MD))
+        preview.grid(row=1, column=0, sticky="nsew", padx=(PAD_MD, PAD_SM), pady=(0, PAD_SM))
+        preview.grid_columnconfigure(0, weight=1)
+        preview.grid_rowconfigure(0, weight=1)
+        self._preview_canvas = tk.Canvas(
+            preview, background=color("preview"), highlightthickness=0,
+            borderwidth=0, height=210,
+        )
+        self._preview_canvas.grid(row=0, column=0, sticky="nsew", padx=PAD_XS, pady=PAD_XS)
+        self._preview_canvas.create_text(
+            170, 92, text="VIDEO PREVIEW", fill=color("muted"),
+            font=("Segoe UI", 11, "bold"),
+        )
+        self._preview_canvas.create_text(
+            170, 120, text="Choose a media file to inspect its streams",
+            fill=color("muted"), font=("Segoe UI", 9),
+        )
+        ctk.CTkLabel(
+            preview, text="MEDIA MONITOR", font=("Segoe UI", 9, "bold"),
+            text_color=color("muted"),
+        ).grid(row=1, column=0, sticky="w", padx=PAD_SM, pady=(0, PAD_XS))
+
+        transcript_panel = ctk.CTkFrame(self._results_frame, fg_color="transparent")
+        transcript_panel.grid(row=1, column=1, sticky="nsew", padx=(PAD_SM, PAD_MD), pady=(0, PAD_SM))
+        transcript_panel.grid_columnconfigure(0, weight=1)
+        transcript_panel.grid_rowconfigure(1, weight=1)
+        ctk.CTkLabel(
+            transcript_panel, text="TRANSCRIPT  /  CUES",
+            font=("Segoe UI", 9, "bold"), text_color=color("muted"),
+        ).grid(row=0, column=0, sticky="w", pady=(0, PAD_XS))
+        self._results_text = ctk.CTkTextbox(
+            transcript_panel, font=FONT_MONO, wrap="word", corner_radius=RADIUS_MD,
+        )
+        self._results_text.grid(row=1, column=0, sticky="nsew")
         self._results_text.configure(state="disabled")
 
-        # Log (hidden by default)
-        self._log_frame = ctk.CTkFrame(self, fg_color=color("panel"), corner_radius=RADIUS_MD)
+        timeline = ctk.CTkFrame(
+            self._results_frame, fg_color=color("timeline"), corner_radius=RADIUS_MD
+        )
+        timeline.grid(row=2, column=0, columnspan=2, sticky="ew",
+                      padx=PAD_MD, pady=(0, PAD_MD))
+        timeline.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(
+            timeline, text="CUE TIMELINE", font=("Segoe UI", 9, "bold"),
+            text_color=color("muted"),
+        ).grid(row=0, column=0, sticky="w", padx=PAD_SM, pady=(PAD_XS, 0))
+        self._timeline_canvas = tk.Canvas(
+            timeline, height=38, background=color("timeline"),
+            highlightthickness=0, borderwidth=0,
+        )
+        self._timeline_canvas.grid(row=1, column=0, sticky="ew", padx=PAD_SM, pady=PAD_XS)
+
+        # Log remains available on demand; it is not allowed to crowd the editor.
+        self._log_frame = ctk.CTkFrame(workspace, fg_color=color("panel"), corner_radius=RADIUS_MD)
         self._log_text = ctk.CTkTextbox(self._log_frame, font=FONT_MONO, wrap="word")
         self._log_text.pack(fill="both", expand=True, padx=PAD_MD, pady=PAD_MD)
         self._log_text.configure(state="disabled")
