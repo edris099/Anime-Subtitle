@@ -59,6 +59,10 @@ from utils.hardware import (
 )
 from utils.logger import get_logger, get_recent_logs, setup_logging
 from utils.media import extract_subtitle_track, probe_media
+from subtitle.alignment import offset_segments
+from subtitle.importers import load_subtitle
+from subtitle.srt import save_srt
+from subtitle.vtt import save_vtt
 from utils.security import (
     delete_credentials,
     get_credential_source,
@@ -191,6 +195,7 @@ class MainWindow(ctk.CTk):
         self._subtitle_track_choices: dict[str, int | None] = {
             "No internal subtitle track": None
         }
+        self._sync_offset_var = ctk.StringVar(value="0")
         self._engine_var = ctk.StringVar(value="offline")
         self._model_var = ctk.StringVar(value=DEFAULT_MODEL)
         self._device_var = ctk.StringVar(value="cpu")
@@ -479,6 +484,32 @@ class MainWindow(ctk.CTk):
             row=9, column=3, sticky="w", padx=(0, PAD_MD), pady=(0, PAD_MD)
         )
 
+        subtitle_tools = ctk.CTkFrame(parent, fg_color="transparent")
+        subtitle_tools.grid(
+            row=10, column=0, columnspan=5, sticky="ew",
+            padx=PAD_MD, pady=(0, PAD_MD),
+        )
+        ctk.CTkButton(
+            subtitle_tools, text="Import SRT / VTT", width=140,
+            command=self._import_external_subtitle,
+        ).pack(side="left", padx=(0, PAD_SM))
+        ctk.CTkLabel(
+            subtitle_tools, text="Shift (seconds)", font=FONT_SMALL,
+            text_color=color("muted"),
+        ).pack(side="left", padx=(PAD_SM, PAD_XS))
+        ctk.CTkEntry(
+            subtitle_tools, textvariable=self._sync_offset_var, width=90,
+        ).pack(side="left", padx=(0, PAD_SM))
+        ctk.CTkButton(
+            subtitle_tools, text="Apply offset", width=110,
+            command=self._apply_subtitle_offset,
+        ).pack(side="left", padx=(0, PAD_SM))
+        ctk.CTkButton(
+            subtitle_tools, text="Save synchronized subtitle", width=190,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._save_current_subtitle,
+        ).pack(side="left")
+
     # ------------------------------------------------------------------ #
     # Settings helpers
     # ------------------------------------------------------------------ #
@@ -673,6 +704,122 @@ class MainWindow(ctk.CTk):
             "Subtitle extracted",
             f"Subtitle track saved to:\\n{output_path}",
         )
+
+    def _import_external_subtitle(self) -> None:
+        """Load an external SRT or WebVTT file into the subtitle results view."""
+        selected = filedialog.askopenfilename(
+            title="Import external subtitle",
+            filetypes=[
+                ("Subtitle files", "*.srt *.vtt *.webvtt"),
+                ("SubRip", "*.srt"),
+                ("WebVTT", "*.vtt *.webvtt"),
+                ("All files", "*.*"),
+            ],
+        )
+        if not selected:
+            return
+
+        try:
+            segments = load_subtitle(selected)
+        except Exception as exc:
+            messagebox.showerror("Subtitle import failed", str(exc))
+            return
+
+        self._last_result = {
+            "engine": "external subtitle",
+            "language": None,
+            "segments": segments,
+            "raw_segments": [dict(item) for item in segments],
+            "output_path": selected,
+            "output_paths": {},
+            "source_path": selected,
+            "source_type": "external",
+        }
+        self._status_var.set(f"Imported {len(segments)} subtitle cues.")
+        self._render_results(self._last_result)
+
+    def _apply_subtitle_offset(self) -> None:
+        """Shift all loaded cue timestamps by a signed number of seconds."""
+        if not self._last_result or not self._last_result.get("segments"):
+            messagebox.showwarning(
+                "No subtitle loaded",
+                "Import a subtitle or finish transcription before applying a time shift.",
+            )
+            return
+
+        try:
+            offset = float(self._sync_offset_var.get().strip())
+        except (ValueError, OverflowError):
+            messagebox.showerror(
+                "Invalid time shift",
+                "Enter a numeric offset in seconds. Use a negative value to move subtitles earlier.",
+            )
+            return
+        if not math.isfinite(offset):
+            messagebox.showerror("Invalid time shift", "The offset must be a finite number.")
+            return
+
+        current = self._last_result["segments"]
+        try:
+            shifted = offset_segments(current, offset)
+        except (TypeError, ValueError) as exc:
+            messagebox.showerror("Could not synchronize subtitles", str(exc))
+            return
+        if not shifted:
+            messagebox.showerror(
+                "No cues remain",
+                "This offset moves every subtitle cue before time zero.",
+            )
+            return
+
+        self._last_result["segments"] = [
+            {"start": item.start, "end": item.end, "text": item.text}
+            for item in shifted
+        ]
+        self._last_result["last_sync_offset_seconds"] = offset
+        removed = len(current) - len(shifted)
+        self._status_var.set(
+            f"Applied {offset:+g}s offset. {removed} cue(s) before zero were removed."
+        )
+        self._render_results(self._last_result)
+
+    def _save_current_subtitle(self) -> None:
+        """Save the currently loaded timed cues as SRT or WebVTT."""
+        if not self._last_result or not self._last_result.get("segments"):
+            messagebox.showwarning("No subtitle loaded", "Load or create subtitles first.")
+            return
+
+        source = self._last_result.get("source_path") or self._last_result.get("video_path")
+        initial_stem = Path(str(source)).stem if source else "subtitles"
+        selected = filedialog.asksaveasfilename(
+            title="Save synchronized subtitle",
+            initialfile=f"{initial_stem}_synced.srt",
+            defaultextension=".srt",
+            filetypes=[
+                ("SubRip", "*.srt"),
+                ("WebVTT", "*.vtt"),
+            ],
+        )
+        if not selected:
+            return
+
+        output = Path(selected)
+        suffix = output.suffix.lower()
+        writer = save_srt if suffix == ".srt" else save_vtt if suffix == ".vtt" else None
+        if writer is None:
+            messagebox.showerror("Unsupported format", "Choose an .srt or .vtt extension.")
+            return
+
+        try:
+            saved_path = writer(self._last_result["segments"], output)
+        except Exception as exc:
+            messagebox.showerror("Subtitle export failed", str(exc))
+            return
+
+        self._last_result["output_path"] = str(saved_path)
+        self._last_result["output_paths"] = {suffix.lstrip("."): str(saved_path)}
+        self._status_var.set(f"Saved synchronized subtitle: {saved_path.name}")
+        self._render_results(self._last_result)
 
     def _browse_output(self) -> None:
         directory = filedialog.askdirectory(title="Select output directory")
