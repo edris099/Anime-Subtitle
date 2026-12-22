@@ -2,9 +2,9 @@
 
 ## FFmpeg or FFprobe was not found
 
-Install FFmpeg and add its executable directory to PATH. Open a new terminal and verify:
+Install FFmpeg and add its executable directory to PATH. Open a new PowerShell window and verify:
 
-```text
+```powershell
 ffmpeg -version
 ffprobe -version
 ```
@@ -17,15 +17,25 @@ Check that the source video exists, the output folder is writable, and FFmpeg co
 
 ## Faster-Whisper model download or initialization fails
 
-The first offline run may download model files. Check network access and disk space. Valid application model choices are `tiny`, `base`, `small`, `medium`, and `large-v3`.
+The first offline run may download model files. Check network access and disk space. Valid model choices are `tiny`, `base`, `small`, `medium`, and `large-v3`.
 
 For dependency or decoding errors, reinstall from `requirements.txt` inside the active virtual environment. The current setup requires PyAV below version 19.
 
+## CUDA is unavailable
+
+CUDA requires a compatible NVIDIA GPU, an appropriate NVIDIA driver, and compatible CUDA/cuDNN runtime libraries. Current Faster-Whisper/CTranslate2 releases require cuBLAS for CUDA 12 and cuDNN 9.
+
+The current Intel UHD 620 graphics in the target laptop is not an NVIDIA CUDA device. Select CPU for that machine. The application will not automatically switch a CUDA selection to CPU.
+
+## The selected compute type is unsupported
+
+Compute types depend on the selected device and CTranslate2 runtime. Choose one of the types listed by the application warning. The application does not automatically change the precision.
+
 ## Cloudflare credentials are missing
 
-Open **Credentials** in the GUI and save both Account ID and API Token. Alternatively, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in your local environment.
+Open **Credentials** in the GUI and save both Account ID and API Token. Alternatively, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in your local `.env` file.
 
-Verify that the token is valid and has the required Workers AI permissions. Never include the token in a bug report.
+Verify that the token is valid and has the required Workers AI permissions. Never include the token in a log or screenshot.
 
 ## Cloudflare returns 401 or 403
 
@@ -43,7 +53,7 @@ Check the network connection and Cloudflare service availability. The adapter re
 
 Recognition depends on language, audio clarity, music, noise, overlapping voices, compression, accents, and the selected model.
 
-1. Compare automatic detection with the correct offline language option.
+1. Compare automatic detection with the correct language option.
 2. Try a larger offline model if your hardware can handle it.
 3. Keep overlap enabled to preserve context at chunk boundaries.
 4. Review names and short dialogue against the source audio.
@@ -57,23 +67,19 @@ Inspect the warning summary and log. Failed chunks may leave gaps. A successfull
 
 ## GUI cannot start
 
-Activate the virtual environment and run the desktop app:
+Activate the virtual environment and run:
 
-```bash
+```powershell
 python main.py
 ```
-
-The explicit `--gui` option is also available.
 
 If the error persists, reinstall dependencies and copy the full traceback from the terminal.
 
 ## Tests fail
 
-Install FFmpeg and FFprobe, activate the virtual environment, install dependencies, then run:
+Install FFmpeg and FFprobe, activate the virtual environment, install development dependencies, then run:
 
-```bash
+```powershell
 python -m compileall -q .
 python -m pytest -q
 ```
-
-Include OS, Python version, the exact failing test, and the full error message in a report. Remove personal paths and secrets first.
