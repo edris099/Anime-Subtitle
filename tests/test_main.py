@@ -391,3 +391,43 @@ def test_process_video_retains_audio_when_resume_checkpoint_is_invalid(
         )
 
     assert audio.exists()
+
+
+
+def test_project_transcription_stores_audio_and_chunks_in_project_folders(tmp_path, monkeypatch):
+    from core.projects import create_project
+
+    video = tmp_path / "episode.mkv"
+    video.write_bytes(b"video")
+    project = create_project("Project intermediates", video, tmp_path / "projects")
+    project_root = Path(project["project_path"])
+    audio = project_root / "audio" / "episode_audio.wav"
+    audio.write_bytes(b"audio")
+    chunks = [{
+        "path": project_root / "chunks" / "run_1" / "chunk_000.wav",
+        "start": 0.0,
+        "end": 2.0,
+    }]
+    captured = {}
+
+    def extract(_video, output_path=None, **_kwargs):
+        captured["audio_path"] = Path(output_path)
+        return audio
+
+    def split(_audio, output_dir=None, **_kwargs):
+        captured["chunk_dir"] = Path(output_dir)
+        return chunks
+
+    monkeypatch.setattr(main, "extract_audio", extract)
+    monkeypatch.setattr(main, "split_audio", split)
+    monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: FakeOfflineEngine())
+
+    main.process_video(
+        video_path=video,
+        engine_name="offline",
+        model_size="tiny",
+        output_dir=project_root / "exports",
+    )
+
+    assert captured["audio_path"].parent == project_root / "audio"
+    assert captured["chunk_dir"] == project_root / "chunks"
