@@ -35,6 +35,7 @@ flowchart TD
 | `main.py` | Desktop-first application entry point, orchestration, progress callbacks, and output creation. |
 | `core/models.py` | Shared segment and transcription data structures. |
 | `core/pipeline.py` | Common chunked-engine pipeline. |
+| `core/projects.py` | Local project lifecycle, metadata, history, checkpoints, subtitle backups, and ZIP export. |
 | `core/exceptions.py` | Application-specific exceptions. |
 | `engines/base.py` | Shared engine interface. |
 | `engines/offline.py` | Faster-Whisper lifecycle, decoding, language handling, diagnostics, and overlap reconciliation. |
@@ -48,7 +49,7 @@ flowchart TD
 | `subtitle/importers.py` | UTF-8 SRT/WebVTT parsing into validated timed segment mappings. |
 | `subtitle/alignment.py` | Normalize and align timed subtitle segments and apply global timeline offsets. |
 | `subtitle/merger.py` | Merge overlapping subtitle collections and reconcile duplicates. |
-| `gui/interface.py` | CustomTkinter interface and main-thread event handling. |
+| `gui/interface.py` | CustomTkinter interface, project controls, and main-thread event handling. |
 | `gui/worker.py` | Background worker and progress/result/error events. |
 
 ## Runtime behavior
@@ -58,6 +59,7 @@ flowchart TD
 - Direct audio input and video audio extraction both normalize to mono 16 kHz PCM WAV before chunking.
 - Long audio is processed in overlapping chunks.
 - GUI transcription runs in a worker thread.
+- Each transcription run is associated with a local project. Project manifests store settings, output locations, status, and bounded history entries.
 - Progress and result events return to the GUI thread through a queue.
 - Cancellation is checked during audio operations and between chunks.
 - Temporary chunk files are cleaned after processing or on failure.
