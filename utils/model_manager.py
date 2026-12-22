@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 
@@ -13,7 +14,7 @@ def _validate_model_directory(model_path: str | Path) -> Path:
     path = Path(model_path).expanduser().resolve()
     if not path.is_dir():
         raise RuntimeError(f"Model directory does not exist: {path}")
-    required = ("model.bin", "config.json")
+    required = ("model.bin", "config.json", "tokenizer.json")
     missing = [
         name for name in required
         if not (path / name).is_file() or (path / name).stat().st_size <= 0
@@ -23,6 +24,17 @@ def _validate_model_directory(model_path: str | Path) -> Path:
             "The local model is incomplete or damaged; missing/empty files: "
             + ", ".join(missing)
         )
+    try:
+        config = json.loads((path / "config.json").read_text(encoding="utf-8"))
+        tokenizer = json.loads((path / "tokenizer.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("The local model contains invalid JSON metadata.") from exc
+    if not isinstance(config, dict) or not {
+        "lang_ids", "suppress_ids", "suppress_ids_begin"
+    }.issubset(config):
+        raise RuntimeError("The local model config.json is missing required Whisper metadata.")
+    if not isinstance(tokenizer, dict):
+        raise RuntimeError("The local model tokenizer.json is invalid.")
     return path
 
 
