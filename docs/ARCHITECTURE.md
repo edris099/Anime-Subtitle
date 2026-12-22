@@ -7,15 +7,15 @@ AnimeSubtitle separates orchestration, transcription engines, audio processing, 
 ```mermaid
 flowchart TD
     A[Video or audio file] --> B[FFprobe media and stream inspection]
-    B --> C[Selected audio stream to FFmpeg WAV extraction]
-    C --> D[Overlapping WAV chunks]
-    D --> E{Selected engine}
-    E --> F[Offline Faster-Whisper]
-    E --> G[Cloudflare Workers AI Whisper]
-    F --> H[Segment validation and review diagnostics]
-    G --> I[Timed segment conversion]
-    H --> J[Overlap reconciliation]
-    I --> J
+    B --> C[Optional embedded text subtitle extraction]
+    B --> D[FFmpeg selected audio stream extraction]
+    D --> E[Overlapping WAV chunks]
+    E --> F{Selected ASR engine}
+    F --> G[Offline Faster-Whisper]
+    F --> H[Cloudflare Workers AI Whisper]
+    G --> I[Segment validation and review diagnostics]
+    H --> I
+    I --> J[Overlap reconciliation]
     J --> K{Selected export formats}
     K --> L[SRT]
     K --> M[WebVTT]
@@ -37,7 +37,7 @@ flowchart TD
 | `engines/offline.py` | Faster-Whisper lifecycle, decoding, language handling, diagnostics, and overlap reconciliation. |
 | `engines/cloudflare.py` | Cloudflare HTTP requests, retry handling, response parsing, and chunk reports. |
 | `utils/audio.py` | FFmpeg execution, selected-stream audio extraction, chunking, cancellation, and cleanup. |
-| `utils/media.py` | FFprobe container, duration, video-stream, and audio-stream inspection. |
+| `utils/media.py` | FFprobe container, duration, video, audio, and subtitle-stream inspection; safe extraction of text-based embedded subtitles. |
 | `utils/hardware.py` | Windows hardware capability checks and validation of the selected CPU/CUDA compute type. |
 | `utils/security.py` | OS keyring credential storage and environment fallback. |
 | `subtitle/srt.py` | SRT timestamp formatting, validation, and export. |
