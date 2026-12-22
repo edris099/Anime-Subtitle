@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from engines.offline import OfflineEngine
+from utils.model_manager import ModelNotInstalledError
 
 
 def test_normalize_text_maps_arabic_yeh_and_kaf_for_persian():
@@ -114,3 +117,14 @@ def test_offline_engine_skips_checkpointed_chunks_and_emits_new_checkpoint():
     assert [record["index"] for record in result["completed_chunks"]] == [0, 1]
     assert [record["index"] for record in emitted] == [1]
     assert len(progress) == 2
+
+
+
+def test_offline_engine_refuses_missing_model_without_downloading(monkeypatch):
+    engine = OfflineEngine(model_size="tiny")
+    monkeypatch.setattr("engines.offline.validate_device_selection", lambda *_args: None)
+    monkeypatch.setattr("engines.offline.find_cached_model", lambda _model: None)
+
+    with pytest.raises(ModelNotInstalledError, match="not installed"):
+        engine.load_model()
+    assert engine.model is None
