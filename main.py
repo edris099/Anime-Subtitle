@@ -19,6 +19,9 @@ _MODULE_IMPORT_STARTED = time.perf_counter()
 from config import (
     DEFAULT_LANGUAGE,
     DEFAULT_MODEL,
+    CLOUDFLARE_CONNECT_TIMEOUT_SECONDS,
+    CLOUDFLARE_READ_TIMEOUT_SECONDS,
+    CLOUDFLARE_RETRY_COUNT,
     OUTPUT_DIR,
     SUPPORTED_LANGUAGES,
     validate_config,
@@ -208,9 +211,9 @@ def process_video(
         checkpoint_callback: Callable[[dict[str, Any] | None], None] | None = None,
         review_callback: Callable[[dict[str, Any]], bool] | None = None,
         project_path: str | Path | None = None,
-        cloudflare_retry_count: int = 5,
-        cloudflare_connect_timeout: float = 15.0,
-        cloudflare_read_timeout: float = 180.0,
+        cloudflare_retry_count: int = CLOUDFLARE_RETRY_COUNT,
+        cloudflare_connect_timeout: float = CLOUDFLARE_CONNECT_TIMEOUT_SECONDS,
+        cloudflare_read_timeout: float = CLOUDFLARE_READ_TIMEOUT_SECONDS,
 ) -> dict[str, Any]:
     """Transcribe a video and save a new SRT file.
 
