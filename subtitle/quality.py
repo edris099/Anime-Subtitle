@@ -45,6 +45,12 @@ def _normalized_text(value: str) -> str:
     return "".join(character for character in normalized if character.isalnum())
 
 
+def _normalized_tokens(value: str) -> list[str]:
+    normalized = unicodedata.normalize("NFKC", value).casefold()
+    normalized = normalized.translate(str.maketrans({"ي": "ی", "ك": "ک", "ـ": ""}))
+    return re.findall(r"[^\\W_]+", normalized, flags=re.UNICODE)
+
+
 def _validate_threshold(name: str, value: Any, *, upper: float | None = None) -> float:
     number = _number(value)
     if number is None or number < 0 or (upper is not None and number > upper):
@@ -239,7 +245,7 @@ def analyze_subtitles(
                     start=start, end=end,
                 )
 
-        normalized_tokens = _normalized_text(cleaned).split()
+        normalized_tokens = _normalized_tokens(cleaned)
         longest_run = 1
         current_run = 1
         for previous, current in zip(normalized_tokens, normalized_tokens[1:]):
