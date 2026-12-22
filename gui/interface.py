@@ -186,6 +186,7 @@ class MainWindow(ctk.CTk):
         self._language_var = ctk.StringVar(value="auto")
         self._chunk_var = ctk.StringVar(value=f"{DEFAULT_CHUNK_LENGTH_SECONDS:g}")
         self._overlap_var = ctk.StringVar(value=f"{DEFAULT_OVERLAP_SECONDS:g}")
+        self._format_var = ctk.StringVar(value="srt")
         self._status_var = ctk.StringVar(value="Ready.")
         self._progress_stage_var = ctk.StringVar(value="")
 
@@ -398,6 +399,14 @@ class MainWindow(ctk.CTk):
             row=5, column=4, padx=(PAD_SM, PAD_MD), pady=(PAD_XS, PAD_MD)
         )
 
+        ctk.CTkLabel(parent, text="Subtitle format", font=FONT_SMALL,
+                     text_color=color("muted")).grid(
+            row=6, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_MD)
+        )
+        ctk.CTkOptionMenu(parent, variable=self._format_var, values=["srt", "vtt"]).grid(
+            row=6, column=1, sticky="ew", pady=(0, PAD_MD)
+        )
+
     # ------------------------------------------------------------------ #
     # Settings helpers
     # ------------------------------------------------------------------ #
@@ -565,6 +574,7 @@ class MainWindow(ctk.CTk):
             chunk_length=chunk_length,
             overlap=overlap,
             output_dir=self._output_dir_var.get().strip() or None,
+            output_format=self._format_var.get(),
         )
 
     def _on_start(self) -> None:
@@ -620,7 +630,7 @@ class MainWindow(ctk.CTk):
             "offline_model_loading": "Loading model…",
             "transcription": "Transcribing…",
             "validating": "Validating segments…",
-            "exporting": "Writing SRT…",
+            "exporting": "Writing subtitles…",
         }
         label = stage_map.get(event.stage, event.stage)
         self._status_var.set(label)
