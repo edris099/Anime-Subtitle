@@ -355,9 +355,9 @@ def split_audio(
         to ``config.OUTPUT_DIR``. Tests pass ``tmp_path`` so the real outputs
         directory is not polluted.
     should_cancel:
-        Polled before each chunk is created. Returning True aborts the split,
-        deletes every chunk already produced, and raises
-        ``OperationCancelledError``.
+        Polled before each chunk is created. Returning True aborts the split
+        and raises ``OperationCancelledError``. Successfully created chunks
+        are retained for inspection and explicit user-managed cleanup.
     """
     audio = Path(audio_path).expanduser()
     if not audio.exists():
@@ -405,19 +405,6 @@ def split_audio(
     chunks: list[dict[str, object]] = []
     start = 0.0
     index = 0
-
-    def _cleanup_partial() -> None:
-        for chunk in chunks:
-            path = chunk.get("path")
-            if isinstance(path, Path):
-                try:
-                    path.unlink(missing_ok=True)
-                except OSError:
-                    pass
-        try:
-            chunk_dir.rmdir()
-        except OSError:
-            pass
 
     try:
         while start < duration - 1e-6:
@@ -477,7 +464,8 @@ def split_audio(
 
             start += step
     except BaseException:
-        _cleanup_partial()
+        # Preserve already completed chunks. A later explicit project cleanup
+        # can remove them after the user reviews the retained work.
         raise
 
     if not chunks:
