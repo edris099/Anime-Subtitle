@@ -2427,11 +2427,17 @@ class MainWindow(ctk.CTk):
         subtitle_ocr_running = bool(
             self._subtitle_worker and self._subtitle_worker.is_running()
         )
-        if transcription_running or subtitle_ocr_running:
-            if not messagebox.askyesno(
-                "Quit",
-                "A background task is running. Cancel it and close when it stops?",
-            ):
+        model_download_running = bool(
+            self._model_download_thread and self._model_download_thread.is_alive()
+        )
+        if transcription_running or subtitle_ocr_running or model_download_running:
+            prompt = (
+                "A model download is running and cannot be cancelled safely. "
+                "Wait for it to finish and then close?"
+                if model_download_running and not (transcription_running or subtitle_ocr_running)
+                else "A background task is running. Cancel processing and wait for all tasks to stop?"
+            )
+            if not messagebox.askyesno("Quit", prompt):
                 return
             self._closing = True
             self._status_var.set("Cancelling… waiting for background tasks to stop.")
@@ -2450,7 +2456,10 @@ class MainWindow(ctk.CTk):
         subtitle_ocr_running = bool(
             self._subtitle_worker and self._subtitle_worker.is_running()
         )
-        if transcription_running or subtitle_ocr_running:
+        model_download_running = bool(
+            self._model_download_thread and self._model_download_thread.is_alive()
+        )
+        if transcription_running or subtitle_ocr_running or model_download_running:
             self.after(_POLL_INTERVAL_MS, self._wait_for_worker_shutdown)
             return
 
@@ -2458,6 +2467,8 @@ class MainWindow(ctk.CTk):
             self._worker._thread.join(timeout=0)
         if self._subtitle_worker and self._subtitle_worker._thread is not None:
             self._subtitle_worker._thread.join(timeout=0)
+        if self._model_download_thread is not None:
+            self._model_download_thread.join(timeout=0)
         self._finalize_close()
 
     def _finalize_close(self) -> None:
