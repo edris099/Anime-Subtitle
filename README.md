@@ -6,12 +6,13 @@ A personal Windows desktop application that generates and exports subtitles from
 
 1. Select a video or an audio file (MP3, WAV, or FLAC).
 2. Review FFprobe media details and choose an audio track when the file contains multiple tracks.
-3. Choose **Offline** or **Cloudflare** processing.
-3. For Offline, select the Whisper model, language, processing device, and compute type.
-4. Adjust chunk length and overlap when needed.
-5. Choose one or more output formats: SRT, WebVTT (VTT), and plain-text TXT.
-6. Start processing and review the generated subtitle segments.
-7. Import an external SRT/WebVTT subtitle when needed, synchronize it with a signed offset, and save the synchronized file.
+3. Create or open a local project.
+4. Choose **Offline** or **Cloudflare** processing.
+5. For Offline, select the Whisper model, language, processing device, and compute type.
+6. Adjust chunk length and overlap when needed.
+7. Choose one or more output formats: SRT, WebVTT (VTT), and plain-text TXT.
+8. Start processing and review the generated subtitle segments.
+9. Import an external SRT/WebVTT subtitle when needed, synchronize it with a signed offset, and save the synchronized file.
 
 ## Available features
 
@@ -31,6 +32,7 @@ A personal Windows desktop application that generates and exports subtitles from
 - Selection of an audio stream in multi-track media and extraction of embedded text-based subtitle tracks.
 - External SRT/WebVTT import, global timestamp shifting, and synchronized SRT/WebVTT save.
 - Progress reporting, cancellation, logs, overlap reconciliation, and quality-review diagnostics.
+- Local independent projects with metadata, recent history, per-project exports, subtitle backups, and ZIP export.
 
 ## Windows requirements
 
@@ -65,7 +67,7 @@ ffprobe -version
 python main.py
 ```
 
-The desktop interface opens. Select the processing engine, adjust the settings, choose output formats, and press **Start**.
+The desktop interface opens. Create or open a local project first; then select the processing engine, adjust the settings, choose output formats, and press **Start**.
 
 ## Offline device and compute type
 
@@ -81,6 +83,10 @@ CUDA execution with current Faster-Whisper/CTranslate2 versions requires compati
 Open **Credentials** in the GUI and enter the Cloudflare Account ID and API Token. Credentials are stored in the Windows credential manager when available. A local `.env` file is supported as a fallback.
 
 Never commit `.env`, account IDs, API tokens, private videos, or audio files.
+
+## Local projects
+
+Use **New project**, **Open**, or **Recent** in the application header. Project folders are created under the Windows local application data folder in AnimeSubtitle/Projects. Each project has independent exports and local metadata. **Project ZIP** exports persistent working files; temporary chunks and internal backups are excluded. The original source media is included only when you confirm it.
 
 ## Output and temporary files
 
