@@ -133,7 +133,7 @@
 | PRJ-003 | 🟡 | فهرست پروژه‌های اخیر و تابع جست‌وجو وجود دارد؛ تاریخچهٔ کامل با فیلترها و دسترسی یکپارچه به همهٔ خروجی‌ها کامل نیست. | `core/projects.py · gui/interface.py` |
 | PRJ-004 | 🟡 | checkpoint در سطح chunk و ذخیرهٔ وضعیت هنگام بستن برنامه وجود دارد؛ بازیابی فقط از نقاط امن chunk است، نه از نقطهٔ دلخواه داخل chunk. | `core/projects.py · gui/worker.py · tests/test_projects.py` |
 | PRJ-005 | ✅ | قبل از ویرایش، فایل زیرنویس پشتیبان‌گیری می‌شود. | `core/projects.py · tests/test_projects.py` |
-| PRJ-006 | 🟡 | ZIP پروژه ساخته می‌شود و افزودن رسانه اختیاری است؛ پوشه‌های temp و backups عمداً از آرشیو حذف می‌شوند، پس بررسی کامل اقلام لازم باقی است. | `core/projects.py · tests/test_projects.py` |
+| PRJ-006 | 🟡 | ZIP پروژه ساخته می‌شود و افزودن رسانه اختیاری است؛ پوشه‌های audio، chunks، temp و backups از آرشیو حذف می‌شوند تا واسط‌های موقت و نسخه‌های داخلی وارد بسته نشوند. | `core/projects.py · tests/test_projects.py` |
 | PRJ-007 | ✅ | فایل صوتی میانی و chunkها در پوشه‌های مستقل پروژه نگهداری می‌شوند؛ رابط Temp files فهرست و حجم آن‌ها را نشان می‌دهد و حذف فقط با تأیید صریح انجام می‌شود. | `main.py · utils/media.py · core/temp_files.py · gui/temp_files.py · tests/test_temp_files.py · tests/test_main.py · tests/test_media.py` |
 | PRJ-008 | ✅ | فایل‌های موقت پس از لغو/شکست حفظ می‌شوند؛ پاک‌سازی فقط از رابط پروژه، با تأیید کاربر و خارج از زمان اجرای worker ممکن است. | `main.py · utils/media.py · gui/worker.py · gui/interface.py · core/temp_files.py · gui/temp_files.py · tests/test_temp_files.py · tests/test_media.py` |
 | PRJ-009 | ✅ | پروژه‌ها محلی نگهداری می‌شوند و همگام‌سازی ابری پیاده نشده است. | `core/projects.py` |
