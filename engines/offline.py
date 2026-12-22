@@ -21,6 +21,7 @@ from core.exceptions import OperationCancelledError, TranscriptionError
 from core.models import Segment, TranscriptionResult
 from engines.base import TranscriptionEngine
 from utils.hardware import validate_device_selection
+from utils.model_manager import ModelNotInstalledError, find_cached_model
 from utils.logger import get_logger
 
 _logger = get_logger("engines.offline")
@@ -76,13 +77,21 @@ class OfflineEngine(TranscriptionEngine):
             # Validate the explicit selection first. Never silently fall back
             # from CUDA to CPU or change the requested compute type.
             validate_device_selection(self.device, self.compute_type)
+            model_path = find_cached_model(self.model_size)
+            if model_path is None:
+                raise ModelNotInstalledError(
+                    f"The selected offline model '{self.model_size}' is not installed. "
+                    "Choose Download model in the application and confirm the download, "
+                    "or select the online engine."
+                )
             from faster_whisper import WhisperModel
             self.model = WhisperModel(
-                self.model_size,
+                str(model_path),
                 device=self.device,
                 compute_type=self.compute_type,
                 cpu_threads=0,
                 num_workers=1,
+                local_files_only=True,
             )
 
     def unload_model(self) -> None:
