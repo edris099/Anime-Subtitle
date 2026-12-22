@@ -1467,6 +1467,10 @@ class MainWindow(ctk.CTk):
                     subtitle_stream_index=subtitle_stream_index,
                     ocr_language=language,
                     output_dir=output_dir,
+                    project_path=(
+                        self._current_project["project_path"]
+                        if self._current_project else None
+                    ),
                 )
             )
             self._subtitle_worker.start()
