@@ -90,7 +90,7 @@ The desktop interface opens. Create or open a local project first; then select t
 - **CPU / int8** is the recommended starting point for the current Intel laptop.
 - **CUDA** is available only when CTranslate2 detects a compatible NVIDIA GPU and CUDA runtime.
 - The application does not silently change the selected device or compute type. An unavailable selection produces a warning and prevents the job from starting.
-- Higher-resource models may show an advisory warning. **Models…** compares estimated quality, relative speed, download size and RAM, and recommends the highest-quality installed model confirmed compatible with the selected CPU/CUDA resources. Figures are estimates, not measured guarantees; the view is read-only and never changes the selected model.
+- Higher-resource models may show an advisory warning. **Models…** compares estimated quality, relative speed, download size and RAM, and recommends the highest-quality installed model confirmed compatible with the selected CPU/CUDA resources. If multiple compatible models are installed and no model is manually chosen, Start waits up to 60 seconds for a manual choice, then selects the highest-quality compatible installed model. No model is downloaded by this automatic selection. Figures are estimates, not measured guarantees; the inventory itself is read-only.
 
 CUDA execution with current Faster-Whisper/CTranslate2 versions requires compatible NVIDIA libraries, including cuBLAS for CUDA 12 and cuDNN 9. See the [Faster-Whisper requirements](https://github.com/SYSTRAN/faster-whisper#requirements).
 
