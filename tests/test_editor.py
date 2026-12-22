@@ -65,3 +65,39 @@ def test_apply_segment_text_edits_rejects_invalid_timestamp_ranges():
             [{"start": 1.0, "end": 1.0, "text": "bad"}],
             {0: "good"},
         )
+
+
+
+def test_apply_translation_text_maps_crlf_lines_without_shifting_cues():
+    from subtitle.editor import apply_translation_text
+
+    source = [
+        {"start": 0.0, "end": 1.0, "text": "Hello"},
+        {"start": 2.0, "end": 3.0, "text": "World"},
+    ]
+    result = apply_translation_text(source, "سلام\r\nدنیا\r\n")
+
+    assert [item["text"] for item in result] == ["سلام", "دنیا"]
+    assert [(item["start"], item["end"]) for item in result] == [
+        (0.0, 1.0), (2.0, 3.0)
+    ]
+
+
+def test_apply_translation_text_rejects_internal_blank_line():
+    from subtitle.editor import apply_translation_text
+
+    source = [
+        {"start": 0.0, "end": 1.0, "text": "One"},
+        {"start": 2.0, "end": 3.0, "text": "Two"},
+        {"start": 4.0, "end": 5.0, "text": "Three"},
+    ]
+    with pytest.raises(ValueError, match="cannot be empty"):
+        apply_translation_text(source, "یک\n\nسه")
+
+
+def test_apply_translation_text_rejects_cue_count_mismatch():
+    from subtitle.editor import apply_translation_text
+
+    source = [{"start": 0.0, "end": 1.0, "text": "Hello"}]
+    with pytest.raises(ValueError, match="Expected 1"):
+        apply_translation_text(source, "سلام\nدنیا")
