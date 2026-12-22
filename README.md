@@ -109,7 +109,7 @@ Use **New project**, **Open**, or **Recent** in the application header. Project 
 - TXT contains only the original engine transcript text, without cue numbers or timestamps.
 - Existing exports are not overwritten; a numbered filename is selected when needed.
 - The output folder can be changed in the GUI.
-- Temporary extracted audio and chunk files are cleaned after processing.
+- Extracted audio and chunk files are retained after processing, cancellation, and failure. They are removed only through an explicit, confirmed cleanup action.
 - The media picker includes video formats and MP3, WAV, and FLAC audio files.
 - Embedded SubRip, ASS/SSA, WebVTT, and MOV_TEXT subtitle tracks can be extracted; bitmap subtitle tracks are identified but require OCR for text conversion.
 - External subtitle files can be shifted by a signed number of seconds and saved as SRT or WebVTT.
