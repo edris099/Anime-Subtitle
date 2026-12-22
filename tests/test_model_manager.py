@@ -20,7 +20,11 @@ def _fake_faster_whisper(monkeypatch, download):
 def _make_model(path):
     path.mkdir(parents=True)
     (path / "model.bin").write_bytes(b"model")
-    (path / "config.json").write_text("{}", encoding="utf-8")
+    (path / "config.json").write_text(
+        '{"lang_ids": {}, "suppress_ids": [], "suppress_ids_begin": []}',
+        encoding="utf-8",
+    )
+    (path / "tokenizer.json").write_text('{"model": {}}', encoding="utf-8")
     return path
 
 
@@ -72,3 +76,16 @@ def test_explicit_download_uses_network_only_after_caller_invokes_it(tmp_path, m
 
     assert model_manager.download_model_with_consent("medium") == model_path.resolve()
     assert calls == [("medium", False)]
+
+
+
+def test_find_cached_model_rejects_invalid_whisper_metadata(tmp_path, monkeypatch):
+    incomplete = _make_model(tmp_path / "invalid")
+    (incomplete / "config.json").write_text("{}", encoding="utf-8")
+
+    def download(_name, *, local_files_only):
+        return str(incomplete)
+
+    _fake_faster_whisper(monkeypatch, download)
+    with pytest.raises(RuntimeError, match="required Whisper metadata"):
+        model_manager.find_cached_model("tiny")
