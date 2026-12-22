@@ -51,7 +51,6 @@ def test_process_video_runs_pipeline_and_exports_srt(tmp_path, monkeypatch):
 
     monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
     monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
-    monkeypatch.setattr(main, "cleanup_chunks", lambda value: cleaned.append(value))
     monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: fake_engine)
 
     result = main.process_video(
@@ -74,7 +73,7 @@ def test_process_video_runs_pipeline_and_exports_srt(tmp_path, monkeypatch):
     assert result["engine"] == "offline"
     assert result["device"] == "cpu"
     assert result["compute_type"] == "int8"
-    assert cleaned == [chunks]
+    assert audio.exists()
     assert fake_engine.unloaded is True
     assert any(stage == "transcription" for stage, _, _ in progress)
 
@@ -87,7 +86,6 @@ def test_process_video_requests_approval_before_writing_exports(tmp_path, monkey
     chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
     monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
     monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
-    monkeypatch.setattr(main, "cleanup_chunks", lambda value: None)
     monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: FakeOfflineEngine())
     reviewed = []
 
@@ -121,7 +119,6 @@ def test_process_video_declined_review_writes_no_exports(tmp_path, monkeypatch):
     chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
     monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
     monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
-    monkeypatch.setattr(main, "cleanup_chunks", lambda value: None)
     monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: FakeOfflineEngine())
 
     result = main.process_video(
@@ -141,21 +138,18 @@ def test_process_video_declined_review_writes_no_exports(tmp_path, monkeypatch):
     assert all(not Path(path).exists() for path in result["proposed_output_paths"].values())
 
 
-def test_process_video_cleans_chunks_when_transcription_fails(tmp_path, monkeypatch):
+def test_process_video_retains_audio_when_transcription_fails(tmp_path, monkeypatch):
     video = tmp_path / "episode.mkv"
     video.write_bytes(b"video")
     audio = tmp_path / "episode.wav"
     audio.write_bytes(b"audio")
     chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
-    cleaned = []
-
     class BrokenEngine(FakeOfflineEngine):
         def transcribe_chunks(self, *args, **kwargs):
             raise RuntimeError("synthetic failure")
 
     monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
     monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
-    monkeypatch.setattr(main, "cleanup_chunks", lambda value: cleaned.append(value))
     monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: BrokenEngine())
 
     with pytest.raises(RuntimeError, match="synthetic failure"):
@@ -166,7 +160,7 @@ def test_process_video_cleans_chunks_when_transcription_fails(tmp_path, monkeypa
             output_dir=tmp_path / "exports",
         )
 
-    assert cleaned == [chunks]
+    assert audio.exists()
 
 
 def test_main_launches_gui_when_no_arguments_are_given(monkeypatch):
@@ -204,7 +198,6 @@ def test_process_video_exports_selected_vtt_and_raw_txt(tmp_path, monkeypatch):
 
     monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
     monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
-    monkeypatch.setattr(main, "cleanup_chunks", lambda _value: None)
     monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: RawTextEngine())
 
     result = main.process_video(
@@ -244,7 +237,6 @@ def test_process_video_accepts_standalone_flac_audio_input(tmp_path, monkeypatch
 
     monkeypatch.setattr(main, "extract_audio", lambda *_args, **_kwargs: extracted_wav)
     monkeypatch.setattr(main, "split_audio", lambda *_args, **_kwargs: chunks)
-    monkeypatch.setattr(main, "cleanup_chunks", lambda _chunks: None)
     monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: FakeOfflineEngine())
 
     result = main.process_video(
@@ -274,7 +266,6 @@ def test_process_video_passes_selected_audio_stream_to_extractor(tmp_path, monke
 
     monkeypatch.setattr(main, "extract_audio", fake_extract)
     monkeypatch.setattr(main, "split_audio", lambda *_args, **_kwargs: chunks)
-    monkeypatch.setattr(main, "cleanup_chunks", lambda _chunks: None)
     monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: FakeOfflineEngine())
 
     result = main.process_video(
@@ -329,7 +320,6 @@ def test_process_video_resumes_completed_chunks_and_clears_checkpoint_after_expo
     fake_engine = ResumeAwareEngine()
     monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
     monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
-    monkeypatch.setattr(main, "cleanup_chunks", lambda _chunks: None)
     monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: fake_engine)
 
     settings = {
@@ -377,7 +367,7 @@ def test_process_video_resumes_completed_chunks_and_clears_checkpoint_after_expo
 
 
 
-def test_process_video_cleans_chunks_when_resume_checkpoint_is_invalid(
+def test_process_video_retains_audio_when_resume_checkpoint_is_invalid(
     tmp_path, monkeypatch
 ):
     video = tmp_path / "episode.mkv"
@@ -385,11 +375,8 @@ def test_process_video_cleans_chunks_when_resume_checkpoint_is_invalid(
     audio = tmp_path / "episode.wav"
     audio.write_bytes(b"audio")
     chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
-    cleaned = []
-
     monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
     monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
-    monkeypatch.setattr(main, "cleanup_chunks", lambda value: cleaned.append(value))
 
     with pytest.raises(ValueError, match="does not match"):
         main.process_video(
@@ -404,4 +391,4 @@ def test_process_video_cleans_chunks_when_resume_checkpoint_is_invalid(
             },
         )
 
-    assert cleaned == [chunks]
+    assert audio.exists()
