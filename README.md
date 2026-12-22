@@ -1,10 +1,10 @@
 # AnimeSubtitle
 
-A personal Windows desktop application that generates and exports subtitles from anime and video.
+A personal Windows desktop application that generates and exports subtitles from anime, video, and audio files.
 
 ## Main workflow
 
-1. Select a video.
+1. Select a video or an audio file (MP3, WAV, or FLAC).
 2. Choose **Offline** or **Cloudflare** processing.
 3. For Offline, select the Whisper model, language, processing device, and compute type.
 4. Adjust chunk length and overlap when needed.
@@ -20,6 +20,7 @@ A personal Windows desktop application that generates and exports subtitles from
 - Offline language selection: automatic detection, Chinese, Japanese, English, or Persian.
 - Online Cloudflare Workers AI Whisper.
 - FFmpeg audio extraction and configurable overlapping chunks.
+- Direct audio-file input for MP3, WAV, and FLAC, alongside common video containers.
 - Selectable SRT, WebVTT, and plain UTF-8 TXT exports.
 - Raw engine segments are retained separately from normalized timed subtitle segments.
 - Progress reporting, cancellation, logs, overlap reconciliation, and quality-review diagnostics.
@@ -82,6 +83,7 @@ Never commit `.env`, account IDs, API tokens, private videos, or audio files.
 - Existing exports are not overwritten; a numbered filename is selected when needed.
 - The output folder can be changed in the GUI.
 - Temporary extracted audio and chunk files are cleaned after processing.
+- The media picker includes video formats and MP3, WAV, and FLAC audio files.
 
 ## Tests
 
