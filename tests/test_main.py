@@ -309,3 +309,33 @@ def test_process_video_resumes_completed_chunks_and_clears_checkpoint_after_expo
     assert result["resume_checkpoint"] is None
     assert checkpoint_writes == [None]
     assert Path(result["output_path"]).is_file()
+
+
+
+def test_process_video_cleans_chunks_when_resume_checkpoint_is_invalid(
+    tmp_path, monkeypatch
+):
+    video = tmp_path / "episode.mkv"
+    video.write_bytes(b"video")
+    audio = tmp_path / "episode.wav"
+    audio.write_bytes(b"audio")
+    chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
+    cleaned = []
+
+    monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
+    monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
+    monkeypatch.setattr(main, "cleanup_chunks", lambda value: cleaned.append(value))
+
+    with pytest.raises(ValueError, match="does not match"):
+        main.process_video(
+            video_path=video,
+            engine_name="offline",
+            model_size="tiny",
+            output_dir=tmp_path / "exports",
+            resume_checkpoint={
+                "fingerprint": {"wrong": True},
+                "completed_chunks": [],
+            },
+        )
+
+    assert cleaned == [chunks]
