@@ -1,7 +1,7 @@
 # جدول ردیابی نیازمندی‌های AnimeSubtitle
 
 **مبنای ارزیابی:** سند «AnimeSubtitle Product Specification FA» نسخهٔ 1.1، مورخ ۲۲ دسامبر ۲۰۲۶.  
-**نسخهٔ کد بررسی‌شده:** `29712ba45aeadbc2c672cedddb92ee17db039a9a` در شاخهٔ `codex/prd-phase1-exports-20261222`.  
+**نسخهٔ کد بررسی‌شده:** `4b36edb4a1b5bcdd0468729892918c5a871cf759` در شاخهٔ `codex/prd-phase1-exports-20261222`.  
 **تاریخ ارزیابی:** ۲۲ دسامبر ۲۰۲۶.  
 **هدف:** اتصال هر شناسهٔ PRD به وضعیت پیاده‌سازی، شواهد کد و گام باقی‌مانده.
 
@@ -22,9 +22,9 @@
 
 | وضعیت | تعداد از ۱۱۸ نیازمندی |
 |---|---:|
-| انجام‌شده | 42 |
+| انجام‌شده | 45 |
 | نیمه‌کاره | 33 |
-| پیاده‌نشده | 34 |
+| پیاده‌نشده | 31 |
 | تعارض با PRD | 2 |
 | خارج از محدوده | 6 |
 | نیازمند تصمیم | 1 |
@@ -50,7 +50,7 @@
 | MOD-011 | ⬜ | مدیریت حذف مدل‌های نصب‌شده و جلوگیری از حذف مدل فعال وجود ندارد. | `engines/offline.py` |
 | MOD-012 | ⬜ | جدول مقایسهٔ دقت، سرعت، حجم دانلود و RAM مدل‌ها وجود ندارد. | `gui/interface.py` |
 | MOD-013 | ✅ | آداپتور Cloudflare Workers AI برای @cf/openai/whisper وجود دارد. | `engines/cloudflare.py · tests/test_cloudflare.py` |
-| MOD-014 | ⬜ | دکمه/مرحلهٔ مستقل برای آزمایش اتصال آنلاین پیش از پردازش وجود ندارد. | `engines/cloudflare.py · gui/interface.py` |
+| MOD-014 | ✅ | دکمهٔ Test Cloudflare پیش از پردازش endpoint و اعتبارنامه را با payload خالی می‌آزماید؛ فایل رسانه‌ای کاربر ارسال نمی‌شود. | `engines/cloudflare.py · gui/interface.py · tests/test_cloudflare_http.py` |
 | MOD-015 | ✅ | تعداد retry (پیش‌فرض پنج بار) و timeout اتصال/خواندن از رابط قابل تنظیم‌اند؛ اعتبارسنجی ورودی و تست مقادیر نیز اضافه شده است. | `config.py · engines/cloudflare.py · gui/interface.py · tests/test_cloudflare.py` |
 | MOD-016 | 🟡 | پس از پایان retryهای خطای گذرا، اگر مدل انتخاب‌شده به‌صورت محلی نصب و معتبر باشد انتقال خودکار انجام می‌شود؛ آزمون یکپارچهٔ واقعی سرویس هنوز لازم است. | `main.py · engines/cloudflare.py · utils/model_manager.py · tests/test_main.py` |
 | MOD-017 | 🟡 | خطای اتصال/timeout پس از retryها به orchestrator منتقل می‌شود و در صورت وجود مدل محلی معتبر، fallback انجام می‌شود؛ نبود مدل با خطای روشن متوقف می‌شود. تست قطع اینترنت واقعی هنوز لازم است. | `engines/cloudflare.py · main.py · gui/worker.py · tests/test_main.py` |
@@ -190,8 +190,8 @@
 | OPS-006 | ✅ | اعتبارنامهٔ Cloudflare از طریق keyring سیستم‌عامل ذخیره می‌شود؛ متغیر محیطی نیز به‌عنوان fallback خوانده می‌شود. | `utils/security.py · tests/test_cloudflare.py` |
 | OPS-007 | 🟡 | کلیدها مستقیماً در منطق لاگ ثبت نمی‌شوند؛ تست جامع ماسک‌سازی token در تمام مسیرهای خطا هنوز لازم است. | `utils/security.py · utils/logger.py` |
 | OPS-008 | ✅ | نمایش هزینه/مصرف سرویس آنلاین پیاده نشده و طبق PRD لازم نیست. | `—` |
-| OPS-009 | ⬜ | آزمایش مستقل اتصال اینترنت/سرویس آنلاین پیش از پردازش وجود ندارد. | `engines/cloudflare.py · gui/interface.py` |
-| OPS-010 | ⬜ | تعداد retry و timeout از رابط/تنظیمات قابل تغییر نیستند. | `engines/cloudflare.py · config.py` |
+| OPS-009 | ✅ | آزمایش مستقل endpoint آنلاین از رابط، با اجرای background و نمایش نتیجهٔ اتصال/اعتبارنامه/محدودیت نرخ وجود دارد. | `engines/cloudflare.py · gui/interface.py · tests/test_cloudflare_http.py` |
+| OPS-010 | ✅ | تعداد retry و timeout اتصال/خواندن از رابط قابل تنظیم و اعتبارسنجی‌اند؛ مقدار پیش‌فرض retry پنج است. | `config.py · engines/cloudflare.py · gui/interface.py · tests/test_cloudflare.py` |
 
 ### 17. کیفیت زیرنویس و کنترل نهایی
 
@@ -231,7 +231,7 @@
 
 - Workflow: **Windows tests**
 - Run: [#202](https://github.com/edris099/Anime-Subtitle/actions/runs/51130630590)
-- نتیجه: **166 passed in 6.57s**
+- نتیجهٔ قبلی: **167 passed in 6.77s**؛ اجرای CI جدید شامل آزمون اتصال Cloudflare در انتظار است.
 - کامپایل تمام فایل‌های Python و اجرای کامل pytest موفق بودند.
 - مراحل نصب وابستگی‌ها، کامپایل فایل‌های Python و اجرای pytest موفق بودند.
 
