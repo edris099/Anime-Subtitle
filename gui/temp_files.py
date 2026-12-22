@@ -45,7 +45,7 @@ class TemporaryFilesDialog(ctk.CTkToplevel):
             self,
             text=(
                 "Audio intermediates, chunks, and files in the temp folder are listed. "
-                "Nothing is removed automatically. Select files and confirm deletion."
+                "Nothing is removed automatically. Deletion applies to the listed files only after confirmation."
             ),
             font=FONT_SMALL,
             text_color=color("muted"),
