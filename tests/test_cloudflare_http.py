@@ -111,3 +111,96 @@ def test_send_audio_retries_transient_http_status(tmp_path: Path, monkeypatch):
     assert result["text"] == "ok"
     assert session.calls == 2
     engine.close()
+
+
+class ProbeSession:
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.calls = []
+        self.closed = False
+
+    def post(self, url, headers=None, data=None, timeout=None):
+        self.calls.append({
+            "url": url,
+            "headers": headers,
+            "data": data,
+            "timeout": timeout,
+        })
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+    def close(self):
+        self.closed = True
+
+
+def test_connection_probe_uses_empty_payload_and_accepts_expected_400(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        cloudflare_module,
+        "get_credentials",
+        lambda: ("test-account", "test-token"),
+    )
+    session = ProbeSession(FakeResponse(
+        400,
+        {"success": False, "errors": [{"message": "missing audio payload"}]},
+    ))
+    engine = CloudflareEngine(timeout=(3, 7), session=session)
+
+    result = engine.check_connection()
+
+    assert result["connected"] is True
+    assert result["ready"] is True
+    assert result["status_code"] == 400
+    assert "no user audio" in result["message"]
+    assert session.calls[0]["data"] == b""
+    assert session.calls[0]["timeout"] == (3, 7)
+    engine.close()
+
+
+def test_connection_probe_reports_authentication_failure(monkeypatch):
+    monkeypatch.setattr(
+        cloudflare_module,
+        "get_credentials",
+        lambda: ("test-account", "test-token"),
+    )
+    session = ProbeSession(FakeResponse(
+        403,
+        {"success": False, "errors": [{"message": "permission denied"}]},
+    ))
+    engine = CloudflareEngine(session=session)
+
+    with pytest.raises(CloudflareAuthenticationError):
+        engine.check_connection()
+
+
+def test_connection_probe_reports_rate_limit_without_calling_it_ready(monkeypatch):
+    monkeypatch.setattr(
+        cloudflare_module,
+        "get_credentials",
+        lambda: ("test-account", "test-token"),
+    )
+    engine = CloudflareEngine(
+        session=ProbeSession(FakeResponse(429, {"success": False, "errors": []}))
+    )
+
+    result = engine.check_connection()
+
+    assert result["connected"] is True
+    assert result["ready"] is False
+    assert result["status_code"] == 429
+
+
+def test_connection_probe_maps_network_timeout_to_transient_error(monkeypatch):
+    monkeypatch.setattr(
+        cloudflare_module,
+        "get_credentials",
+        lambda: ("test-account", "test-token"),
+    )
+    session = ProbeSession(error=cloudflare_module.requests.Timeout("timeout"))
+    engine = CloudflareEngine(session=session)
+
+    with pytest.raises(cloudflare_module.CloudflareTransientError):
+        engine.check_connection()
