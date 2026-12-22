@@ -66,7 +66,7 @@ flowchart TD
 ## Runtime behavior
 
 - FFmpeg and FFprobe are invoked as subprocesses.
-- FFprobe reports media metadata and global stream indexes; the selected audio stream is passed to FFmpeg through an explicit map. PGS extraction likewise maps the exact global subtitle stream to a temporary SUP file before OCR.
+- FFprobe reports media metadata and global stream indexes; the selected audio stream is passed to FFmpeg through an explicit map. PGS extraction likewise maps the exact global subtitle stream to a SUP file retained with the OCR intermediate SRT under the active project's temp/ folder.
 - Optional PGS OCR is delegated to the pgsrip RapidOCR backend in a cancellable background subprocess; the output is atomically published only after a non-empty SRT is produced, then parsed into the same editable subtitle session as external SRT/VTT imports.
 - Direct audio input and video audio extraction both normalize to mono 16 kHz PCM WAV before chunking.
 - Long audio is processed in overlapping chunks.
@@ -75,7 +75,7 @@ flowchart TD
 - Successful chunk transcripts/reports are atomically persisted to a separate resume file. The checkpoint fingerprint binds recovery to the source file metadata and processing settings; completed chunks are skipped on subsequent runs.
 - Progress, pre-export review requests, and result events return to the GUI thread through a queue. The worker waits for explicit approval before writing subtitle exports; declining keeps completed chunk checkpoints for an export retry.
 - Cancellation is checked during audio operations and between chunks.
-- Project runs store extracted audio and chunks under the active project's `audio/` and `chunks/` folders, independent of the selected export folder. Standalone runs retain the application output-folder behavior. Files remain after processing, cancellation, and failure. The project UI lists retained files and total size; cleanup deletes only listed regular files under `audio/`, `chunks/`, and `temp/` after explicit confirmation and is blocked while a processing worker is active.
+- Project runs store extracted audio and chunks under the active project's `audio/` and `chunks/` folders, independent of the selected export folder. PGS OCR SUP/SRT intermediates are retained under the project's `temp/` folder. Standalone runs retain the application output-folder behavior. Files remain after processing, cancellation, and failure. The project UI lists retained files and total size; cleanup deletes only listed regular files under `audio/`, `chunks/`, and `temp/` after explicit confirmation and is blocked while a processing worker is active.
 
 ## Testing boundaries
 
