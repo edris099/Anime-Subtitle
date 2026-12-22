@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import math
 import os
+import re
+import shutil
+import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from config import OUTPUT_DIR
 from utils.audio import (
@@ -146,6 +150,7 @@ def probe_media(media_path: str | Path) -> dict[str, Any]:
                 "language": str(tags.get("language") or ""),
                 "title": str(tags.get("title") or ""),
                 "extractable": export_info is not None,
+                "ocr_supported": codec == "hdmv_pgs_subtitle",
                 "output_format": export_info[0] if export_info else None,
             })
 
@@ -255,3 +260,138 @@ def extract_subtitle_track(
         return destination
     finally:
         temporary.unlink(missing_ok=True)
+
+
+
+def extract_pgs_subtitle_track(
+    media_path: str | Path,
+    subtitle_stream_index: int,
+    ocr_language: str,
+    output_dir: str | Path | None = None,
+    should_cancel: Callable[[], bool] | None = None,
+) -> Path:
+    """Convert one embedded PGS image track to an editable SRT using pgsrip OCR."""
+    if isinstance(subtitle_stream_index, bool) or not isinstance(subtitle_stream_index, int):
+        raise TypeError("subtitle_stream_index must be an integer.")
+    if subtitle_stream_index < 0:
+        raise ValueError("subtitle_stream_index cannot be negative.")
+
+    if not isinstance(ocr_language, str):
+        raise TypeError("ocr_language must be a language code string.")
+    language = ocr_language.strip().replace("_", "-")
+    if not re.fullmatch(r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*", language):
+        raise ValueError("Enter a valid OCR language code, such as eng, jpn, zh, or fas.")
+    if language.lower() == "und":
+        raise ValueError("The OCR language is unknown. Enter a language code such as eng or jpn.")
+
+    if importlib.util.find_spec("pgsrip") is None:
+        raise RuntimeError(
+            "PGS OCR is not installed. Run 'python -m pip install -r requirements-ocr.txt' "
+            "inside the project's virtual environment, then restart AnimeSubtitle."
+        )
+
+    path = Path(media_path).expanduser().resolve()
+    info = probe_media(path)
+    stream = next(
+        (
+            item for item in info["subtitle_streams"]
+            if item["index"] == subtitle_stream_index
+        ),
+        None,
+    )
+    if stream is None:
+        raise ValueError(
+            f"Subtitle stream {subtitle_stream_index} was not found in {path.name}."
+        )
+    if stream["codec"] != "hdmv_pgs_subtitle":
+        raise ValueError(
+            f"Subtitle stream {subtitle_stream_index} uses '{stream['codec']}', not PGS."
+        )
+
+    directory = Path(output_dir) if output_dir is not None else OUTPUT_DIR
+    directory = directory.expanduser().resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+
+    work_dir = Path(tempfile.mkdtemp(prefix=".animesubtitle_pgs_", dir=directory))
+    safe_language = language.lower()
+    sup_path = work_dir / f"track_{subtitle_stream_index}.{safe_language}.sup"
+    try:
+        extract_command = [
+            _require_binary("ffmpeg"),
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel", "error",
+            "-y",
+            "-i", str(path),
+            "-map", f"0:{subtitle_stream_index}",
+            "-c:s", "copy",
+            "-f", "sup",
+            str(sup_path),
+        ]
+        returncode, _, stderr = _run_cancellable(
+            extract_command,
+            label="FFmpeg (PGS extraction)",
+            timeout=FFMPEG_TIMEOUT_SECONDS,
+            should_cancel=should_cancel,
+            cleanup=lambda: sup_path.unlink(missing_ok=True),
+        )
+        if returncode != 0:
+            raise RuntimeError(
+                f"FFmpeg could not extract PGS stream {subtitle_stream_index}: "
+                f"{stderr.strip() or 'no diagnostic output'}"
+            )
+        if not sup_path.is_file() or sup_path.stat().st_size == 0:
+            raise RuntimeError("FFmpeg produced an empty PGS/SUP subtitle file.")
+
+        ocr_command = [
+            sys.executable,
+            "-m", "pgsrip",
+            "--language", language,
+            "--engine", "rapidocr",
+            "--workers", "1",
+            "--no-post-processor",
+            str(sup_path),
+        ]
+        returncode, _, stderr = _run_cancellable(
+            ocr_command,
+            label="PGS subtitle OCR",
+            timeout=FFMPEG_TIMEOUT_SECONDS,
+            should_cancel=should_cancel,
+        )
+        if returncode != 0:
+            raise RuntimeError(
+                "PGS OCR failed. Check the language code and internet connection for the first "
+                f"OCR model download. Details: {stderr.strip() or 'no diagnostic output'}"
+            )
+
+        recognized_srt = sup_path.with_suffix(".srt")
+        if not recognized_srt.is_file() or recognized_srt.stat().st_size == 0:
+            raise RuntimeError(
+                "PGS OCR did not produce any subtitle text. The track may contain no readable cues "
+                "or the selected OCR language may be incorrect."
+            )
+
+        base = f"{path.stem}_subtitle_stream{subtitle_stream_index}_{safe_language}"
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=".animesubtitle_ocr_", suffix=".srt.tmp", dir=directory
+        )
+        temporary_output = Path(temporary_name)
+        try:
+            with os.fdopen(fd, "wb") as target, recognized_srt.open("rb") as source:
+                shutil.copyfileobj(source, target)
+                target.flush()
+                os.fsync(target.fileno())
+
+            suffix = 1
+            while True:
+                name = f"{base}.srt" if suffix == 1 else f"{base}_{suffix}.srt"
+                destination = directory / name
+                try:
+                    os.link(temporary_output, destination)
+                    return destination
+                except FileExistsError:
+                    suffix += 1
+        finally:
+            temporary_output.unlink(missing_ok=True)
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
