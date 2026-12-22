@@ -115,6 +115,6 @@ def test_list_cached_models_is_local_only_and_reports_size_and_health(tmp_path, 
     assert inventory[0]["size_bytes"] > 0
     assert inventory[1]["installed"] is True
     assert inventory[1]["healthy"] is False
-    assert "model.bin" in inventory[1]["error"]
+    assert "config.json" in inventory[1]["error"]
     assert inventory[2]["installed"] is False
     assert inventory[2]["size_bytes"] == 0
