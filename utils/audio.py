@@ -346,7 +346,7 @@ def split_audio(
         directory is not polluted.
     should_cancel:
         Polled before each chunk is created. Returning True aborts the split,
-        deletes every chunk already produced, and raises
+        retains every completed chunk, and raises
         ``OperationCancelledError``.
     """
     audio = Path(audio_path).expanduser()
@@ -395,19 +395,6 @@ def split_audio(
     chunks: list[dict[str, object]] = []
     start = 0.0
     index = 0
-
-    def _cleanup_partial() -> None:
-        for chunk in chunks:
-            path = chunk.get("path")
-            if isinstance(path, Path):
-                try:
-                    path.unlink(missing_ok=True)
-                except OSError:
-                    pass
-        try:
-            chunk_dir.rmdir()
-        except OSError:
-            pass
 
     try:
         while start < duration - 1e-6:
@@ -467,7 +454,7 @@ def split_audio(
 
             start += step
     except BaseException:
-        _cleanup_partial()
+        # Preserve completed chunks for inspection after failure or cancellation.
         raise
 
     if not chunks:
