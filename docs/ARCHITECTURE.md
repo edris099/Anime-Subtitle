@@ -65,6 +65,7 @@ flowchart TD
 - Long audio is processed in overlapping chunks.
 - GUI transcription runs in a worker thread.
 - Each transcription run is associated with a local project. Project manifests store settings, output locations, status, and bounded history entries.
+- Successful chunk transcripts/reports are atomically persisted to a separate resume file. The checkpoint fingerprint binds recovery to the source file metadata and processing settings; completed chunks are skipped on subsequent runs.
 - Progress and result events return to the GUI thread through a queue.
 - Cancellation is checked during audio operations and between chunks.
 - Temporary chunk files are cleaned after processing or on failure.
