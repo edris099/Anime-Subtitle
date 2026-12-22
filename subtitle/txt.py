@@ -23,11 +23,9 @@ def _segment_text(segment: Any, index: int) -> str:
 
     if not isinstance(text, str):
         raise SubtitleExportError(f"Segment {index} text is not a string.")
-
-    cleaned = text.strip()
-    if not cleaned:
+    if not text.strip():
         raise SubtitleExportError(f"Segment {index} text is empty.")
-    return cleaned
+    return text
 
 
 def save_txt(segments: Iterable[Any], output_path: str | Path) -> Path:
@@ -41,8 +39,8 @@ def save_txt(segments: Iterable[Any], output_path: str | Path) -> Path:
     temporary = destination.with_name(destination.name + ".tmp")
 
     try:
-        with temporary.open("w", encoding="utf-8", newline="\\n") as file:
-            file.write("\\n".join(lines) + "\\n")
+        with temporary.open("w", encoding="utf-8", newline="\n") as file:
+            file.write("\n".join(lines) + "\n")
             file.flush()
         temporary.replace(destination)
     except OSError as exc:
