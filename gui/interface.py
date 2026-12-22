@@ -1878,6 +1878,77 @@ class MainWindow(ctk.CTk):
         ]
         self._results_text.insert("end", "\n".join(header) + "\n")
 
+        quality_report = result.get("quality_report")
+        if isinstance(quality_report, dict):
+            score = quality_report.get("score")
+            rating = quality_report.get("rating", "not_available")
+            issue_counts = quality_report.get("issue_counts", {})
+            duplicate_count = quality_report.get("duplicate_candidate_count", 0)
+            if isinstance(score, int) and not isinstance(score, bool):
+                quality_lines = [
+                    "",
+                    f"Subtitle quality (heuristic): {score}/100 ({rating})",
+                    (
+                        "Review signals: "
+                        f"{issue_counts.get('high', 0)} high, "
+                        f"{issue_counts.get('medium', 0)} medium, "
+                        f"{issue_counts.get('low', 0)} low; "
+                        f"{quality_report.get('segments_with_issues', 0)} cue(s) flagged"
+                    ),
+                    (
+                        f"Possible duplicate pairs: {duplicate_count}. "
+                        "No subtitle cues were changed automatically."
+                    ),
+                    (
+                        "Per-cue ASR confidence: "
+                        + (
+                            f"available for {quality_report.get('confidence_checked_segments', 0)} cue(s)"
+                            if quality_report.get("confidence_metrics_available")
+                            else "not available from this engine"
+                        )
+                    ),
+                ]
+            else:
+                quality_lines = ["", "Subtitle quality: not available."]
+
+            for note in quality_report.get("notes", []):
+                quality_lines.append(f"Note: {note}")
+
+            findings = quality_report.get("issues", [])
+            if isinstance(findings, list) and findings:
+                quality_lines.append("Quality findings (first 12):")
+                for issue in findings[:12]:
+                    if not isinstance(issue, dict):
+                        continue
+                    cue_index = issue.get("segment_index")
+                    start = issue.get("start")
+                    end = issue.get("end")
+                    timing = (
+                        f"[{start:.2f}–{end:.2f}] "
+                        if isinstance(start, (int, float))
+                        and isinstance(end, (int, float))
+                        else ""
+                    )
+                    quality_lines.append(
+                        f"  {issue.get('severity', 'info').upper()} "
+                        f"{timing}cue {cue_index}: {issue.get('message', issue.get('code', 'Review'))}"
+                    )
+
+            duplicates = quality_report.get("duplicate_candidates", [])
+            if isinstance(duplicates, list) and duplicates:
+                quality_lines.append("Possible duplicate cues:")
+                for candidate in duplicates[:8]:
+                    if not isinstance(candidate, dict):
+                        continue
+                    quality_lines.append(
+                        f"  Cues {candidate.get('first_index')} and "
+                        f"{candidate.get('second_index')} "
+                        f"({candidate.get('similarity', 0):.0%} text similarity); "
+                        f"compare and decide whether to keep cue "
+                        f"{candidate.get('recommended_keep_index')}."
+                    )
+            self._results_text.insert("end", "\\n".join(quality_lines) + "\\n\\n")
+
         for index, segment in enumerate(result.get("segments", []), start=1):
             start = segment.get("start", 0.0)
             end = segment.get("end", 0.0)
