@@ -32,6 +32,7 @@ flowchart TD
 | `engines/offline.py` | Faster-Whisper lifecycle, decoding, language handling, diagnostics, and overlap reconciliation. |
 | `engines/cloudflare.py` | Cloudflare HTTP requests, retry handling, response parsing, and chunk reports. |
 | `utils/audio.py` | FFmpeg/FFprobe execution, extraction, chunking, cancellation, and cleanup. |
+| `utils/hardware.py` | Windows hardware capability checks and validation of the selected CPU/CUDA compute type. |
 | `utils/security.py` | OS keyring credential storage and environment fallback. |
 | `subtitle/srt.py` | SRT timestamp formatting, validation, and export. |
 | `subtitle/vtt.py` | WebVTT timestamp formatting, validation, and export. |
