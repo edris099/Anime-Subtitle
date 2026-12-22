@@ -2993,7 +2993,8 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
                 x2 = x1 + 2
             canvas.create_rectangle(
                 x1, track_y1, min(width - 2, x2), track_y2,
-                fill=color("accent") if index % 4 else color("info"),
+                fill=(color("selection") if self._selected_cue_index == index else
+                      color("accent") if index % 4 else color("info")),
                 outline="", tags=("cue", f"cue-{index}"),
             )
 
