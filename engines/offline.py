@@ -146,8 +146,10 @@ class OfflineEngine(TranscriptionEngine):
         initial_prompt: str | None = None,
         on_chunk_done: Callable[[], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
+        completed_chunks: list[dict[str, Any]] | None = None,
+        on_chunk_result: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
-        """Transcribe chunks, restore global timestamps, reconcile overlaps."""
+        """Transcribe or resume chunks, restore timestamps, and reconcile overlaps."""
         self._validate_language(language)
         if initial_prompt is not None and not isinstance(initial_prompt, str):
             raise TypeError("initial_prompt must be a string or None.")
@@ -168,13 +170,52 @@ class OfflineEngine(TranscriptionEngine):
         if not chunk_list:
             raise ValueError("No audio chunks were provided.")
 
+        completed_by_index: dict[int, dict[str, Any]] = {}
+        for checkpoint_record in completed_chunks or []:
+            if not isinstance(checkpoint_record, dict):
+                continue
+            index = checkpoint_record.get("index")
+            if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(chunk_list):
+                completed_by_index[index] = checkpoint_record
+
         all_segments: list[dict[str, Any]] = []
         errors: list[dict[str, Any]] = []
         chunk_reports: list[dict[str, Any]] = []
+        for checkpoint_record in completed_by_index.values():
+            saved_segments = checkpoint_record.get("segments")
+            saved_report = checkpoint_record.get("report")
+            if isinstance(saved_segments, list):
+                all_segments.extend(
+                    dict(item) for item in saved_segments if isinstance(item, dict)
+                )
+            if isinstance(saved_report, dict):
+                chunk_reports.append(dict(saved_report))
 
         detected_language: str | None = None
         language_probability: float | None = None
         active_language = language
+        saved_language_reports = [
+            record["report"]
+            for record in completed_by_index.values()
+            if isinstance(record.get("report"), dict)
+            and record["report"].get("language") in SUPPORTED_LANGUAGES
+            and self._safe_float(record["report"].get("language_probability")) is not None
+        ]
+        if saved_language_reports:
+            best_saved_report = max(
+                saved_language_reports,
+                key=lambda item: self._safe_float(item.get("language_probability")) or 0.0,
+            )
+            detected_language = best_saved_report.get("language")
+            language_probability = self._safe_float(
+                best_saved_report.get("language_probability")
+            )
+            if (
+                active_language is None
+                and language_probability is not None
+                and language_probability >= LANGUAGE_LOCK_THRESHOLD
+            ):
+                active_language = detected_language
 
         # ``language_mode`` describes the user's request, not our internal
         # locking. Once we auto-lock, subsequent chunks still run in the
@@ -198,6 +239,14 @@ class OfflineEngine(TranscriptionEngine):
                     raise
                 except Exception:
                     pass
+
+            if chunk_index in completed_by_index:
+                if callable(on_chunk_done):
+                    try:
+                        on_chunk_done()
+                    except Exception:
+                        pass
+                continue
 
             chunk_path: Path | None = None
             try:
@@ -281,7 +330,7 @@ class OfflineEngine(TranscriptionEngine):
                         raw_count,
                     )
 
-                chunk_reports.append({
+                success_report = {
                     "chunk": chunk_index,
                     "language_mode": language_mode,
                     "language": chunk_language,
@@ -289,23 +338,44 @@ class OfflineEngine(TranscriptionEngine):
                     "raw_segment_count": raw_count,
                     "segment_count": chunk_segment_count,
                     "status": "success",
-                })
+                }
+                chunk_reports.append(success_report)
 
+                chunk_segments: list[dict[str, Any]] = []
                 for segment_index, segment in enumerate(result["segments"]):
-                    record = dict(segment)
-                    record["start"] += chunk_start
-                    record["end"] += chunk_start
-                    record["chunk_index"] = chunk_index
-                    record["chunk_start"] = chunk_start
-                    record["chunk_end"] = chunk_end
+                    segment_record = dict(segment)
+                    segment_record["start"] += chunk_start
+                    segment_record["end"] += chunk_start
+                    segment_record["chunk_index"] = chunk_index
+                    segment_record["chunk_start"] = chunk_start
+                    segment_record["chunk_end"] = chunk_end
 
-                    seek = record.get("decode_window_seek")
-                    record["decode_window_id"] = (
+                    seek = segment_record.get("decode_window_seek")
+                    segment_record["decode_window_id"] = (
                         f"{chunk_index}:{seek}"
                         if seek is not None
                         else f"{chunk_index}:segment:{segment_index}"
                     )
-                    all_segments.append(record)
+                    all_segments.append(segment_record)
+                    chunk_segments.append(segment_record)
+
+                checkpoint_record = {
+                    "index": chunk_index,
+                    "start": chunk_start,
+                    "end": chunk_end,
+                    "segments": chunk_segments,
+                    "report": success_report,
+                }
+                completed_by_index[chunk_index] = checkpoint_record
+                if callable(on_chunk_result):
+                    try:
+                        on_chunk_result(checkpoint_record)
+                    except Exception as checkpoint_error:
+                        _logger.error(
+                            "Could not persist checkpoint for chunk %d: %s",
+                            chunk_index,
+                            checkpoint_error,
+                        )
 
             except OperationCancelledError:
                 raise
@@ -400,6 +470,9 @@ class OfflineEngine(TranscriptionEngine):
             },
             "chunk_reports": chunk_reports,
             "errors": errors,
+            "completed_chunks": [
+                completed_by_index[index] for index in sorted(completed_by_index)
+            ],
         }
 
     # ------------------------------------------------------------------ #
