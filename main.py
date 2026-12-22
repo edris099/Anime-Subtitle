@@ -27,6 +27,8 @@ from core.pipeline import TranscriptionPipeline
 from engines.cloudflare import CloudflareEngine
 from engines.offline import OfflineEngine
 from subtitle.srt import save_srt
+from subtitle.txt import save_txt
+from subtitle.vtt import save_vtt
 from utils.audio import cleanup_chunks, extract_audio, split_audio
 from utils.logger import get_logger, setup_logging
 
@@ -107,16 +109,26 @@ def _validate_segments(segments: Any) -> list[dict[str, Any]]:
 
 
 def _next_output_path(video_path: Path, engine_name: str, output_dir: Path) -> Path:
+    """Return a collision-free SRT path for compatibility with existing callers."""
+    return _next_output_paths(video_path, engine_name, output_dir, ("srt",))["srt"]
+
+
+def _next_output_paths(
+    video_path: Path,
+    engine_name: str,
+    output_dir: Path,
+    formats: tuple[str, ...],
+) -> dict[str, Path]:
+    """Choose one shared basename without overwriting existing exports."""
     output_dir.mkdir(parents=True, exist_ok=True)
     base_name = f"{video_path.stem}_{engine_name}_subtitles"
-    candidate = output_dir / f"{base_name}.srt"
-    suffix = 2
-
-    while candidate.exists():
-        candidate = output_dir / f"{base_name}_{suffix}.srt"
+    suffix = 1
+    while True:
+        stem = base_name if suffix == 1 else f"{base_name}_{suffix}"
+        paths = {fmt: output_dir / f"{stem}.{fmt}" for fmt in formats}
+        if not any(path.exists() for path in paths.values()):
+            return paths
         suffix += 1
-
-    return candidate
 
 
 def _resolve_language(
@@ -159,6 +171,7 @@ def process_video(
         chunk_length: float = 30,
         overlap: float = 3,
         output_dir: str | Path | None = None,
+        export_formats: tuple[str, ...] = ("srt",),
         progress_callback: Callable[[str, int, int], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
@@ -204,6 +217,25 @@ def process_video(
         raise ValueError(
             f"Unknown engine '{engine_name}'. Choose: {', '.join(SUPPORTED_ENGINES)}."
         )
+
+    if isinstance(export_formats, str):
+        raise TypeError("export_formats must be an iterable of format names, not a string.")
+    try:
+        requested_formats = tuple(str(value).strip().lower() for value in export_formats)
+    except TypeError as exc:
+        raise TypeError("export_formats must be an iterable of format names.") from exc
+    supported_formats = ("srt", "vtt", "txt")
+    if not requested_formats:
+        raise ValueError("Select at least one subtitle export format.")
+    if len(set(requested_formats)) != len(requested_formats):
+        raise ValueError("Subtitle export formats must not contain duplicates.")
+    invalid_formats = [fmt for fmt in requested_formats if fmt not in supported_formats]
+    if invalid_formats:
+        raise ValueError(
+            f"Unsupported export format(s): {', '.join(invalid_formats)}. "
+            f"Choose from: {', '.join(supported_formats)}."
+        )
+    selected_formats = tuple(fmt for fmt in supported_formats if fmt in requested_formats)
 
     try:
         chunk_length = float(chunk_length)
@@ -320,8 +352,8 @@ def process_video(
     if not isinstance(result, dict):
         raise TypeError("Transcription engine returned an invalid result object.")
 
-    raw_segments = result.get("segments")
-    if not raw_segments:
+    engine_segments = result.get("segments")
+    if not engine_segments:
         errors = result.get("errors", [])
         if errors:
             first_error = errors[0]
@@ -335,24 +367,43 @@ def process_video(
             )
         raise RuntimeError("The transcription engine returned no subtitle segments.")
 
+    raw_segments = result.get("raw_segments")
+    if not isinstance(raw_segments, list):
+        # Compatibility with older engine integrations.
+        raw_segments = [dict(item) if isinstance(item, dict) else item
+                        for item in engine_segments]
+
     check_cancel("segment validation")
     notify("validating", total_chunks, total_chunks)
-    segments = _validate_segments(raw_segments)
+    segments = _validate_segments(engine_segments)
     destination_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     destination_dir = destination_dir.expanduser().resolve()
-    output_path = _next_output_path(video, engine_name, destination_dir)
+    output_paths = _next_output_paths(video, engine_name, destination_dir, selected_formats)
 
-    check_cancel("SRT export")
+    writers = {"srt": save_srt, "vtt": save_vtt, "txt": save_txt}
+    check_cancel("subtitle export")
     notify("exporting", total_chunks, total_chunks)
-    with tracker.measure("srt_export"):
-        save_srt(segments, output_path)
-        if not output_path.is_file() or output_path.stat().st_size == 0:
-            raise RuntimeError("SRT export did not create a non-empty output file.")
+    with tracker.measure("subtitle_export"):
+        for output_format in selected_formats:
+            export_segments = raw_segments if output_format == "txt" else segments
+            writers[output_format](export_segments, output_paths[output_format])
+            output_file = output_paths[output_format]
+            if not output_file.is_file() or output_file.stat().st_size == 0:
+                raise RuntimeError(
+                    f"{output_format.upper()} export did not create a non-empty file."
+                )
+
+    primary_format = "srt" if "srt" in selected_formats else selected_formats[0]
+    output_path = output_paths[primary_format]
 
     tracker.timings["main_module_import"] = MODULE_IMPORT_SECONDS
     tracker.timings["total_process"] = time.perf_counter() - total_started
 
+    result["raw_segments"] = raw_segments
     result["segments"] = segments
+    result["output_paths"] = {
+        output_format: str(path) for output_format, path in output_paths.items()
+    }
     result["engine"] = engine_name
     result["device"] = device if engine_name == "offline" else None
     result["compute_type"] = compute_type if engine_name == "offline" else None
