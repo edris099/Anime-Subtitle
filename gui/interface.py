@@ -58,7 +58,7 @@ from utils.hardware import (
     validate_device_selection,
 )
 from utils.logger import get_logger, get_recent_logs, setup_logging
-from utils.media import probe_media
+from utils.media import extract_subtitle_track, probe_media
 from utils.security import (
     delete_credentials,
     get_credential_source,
@@ -186,6 +186,10 @@ class MainWindow(ctk.CTk):
         self._audio_track_var = ctk.StringVar(value="Automatic (first audio track)")
         self._audio_track_choices: dict[str, int | None] = {
             "Automatic (first audio track)": None
+        }
+        self._subtitle_track_var = ctk.StringVar(value="No internal subtitle track")
+        self._subtitle_track_choices: dict[str, int | None] = {
+            "No internal subtitle track": None
         }
         self._engine_var = ctk.StringVar(value="offline")
         self._model_var = ctk.StringVar(value=DEFAULT_MODEL)
@@ -450,7 +454,29 @@ class MainWindow(ctk.CTk):
         )
         self._media_info_label.grid(
             row=8, column=0, columnspan=5, sticky="ew",
-            padx=PAD_MD, pady=(0, PAD_MD),
+            padx=PAD_MD, pady=(0, PAD_XS),
+        )
+
+        ctk.CTkLabel(
+            parent, text="Embedded subtitle", font=FONT_SMALL,
+            text_color=color("muted"),
+        ).grid(row=9, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_MD))
+        self._subtitle_track_menu = ctk.CTkOptionMenu(
+            parent,
+            variable=self._subtitle_track_var,
+            values=["No internal subtitle track"],
+            width=280,
+        )
+        self._subtitle_track_menu.grid(
+            row=9, column=1, columnspan=2, sticky="w",
+            padx=(0, PAD_SM), pady=(0, PAD_MD),
+        )
+        self._extract_subtitle_button = ctk.CTkButton(
+            parent, text="Extract subtitle", width=140,
+            command=self._extract_selected_subtitle,
+        )
+        self._extract_subtitle_button.grid(
+            row=9, column=3, sticky="w", padx=(0, PAD_MD), pady=(0, PAD_MD)
         )
 
     # ------------------------------------------------------------------ #
@@ -527,6 +553,9 @@ class MainWindow(ctk.CTk):
             self._audio_track_choices = {"Automatic (first audio track)": None}
             self._audio_track_var.set("Automatic (first audio track)")
             self._audio_track_menu.configure(values=["Automatic (first audio track)"])
+            self._subtitle_track_choices = {"No internal subtitle track": None}
+            self._subtitle_track_var.set("No internal subtitle track")
+            self._subtitle_track_menu.configure(values=["No internal subtitle track"])
             self._media_info_label.configure(
                 text=f"Media inspection unavailable: {exc}",
                 text_color=color("warning"),
@@ -566,6 +595,32 @@ class MainWindow(ctk.CTk):
         self._audio_track_menu.configure(values=labels)
         self._audio_track_var.set(labels[0])
 
+        subtitle_choices: dict[str, int | None] = {}
+        subtitle_labels: list[str] = []
+        subtitle_streams = info.get("subtitle_streams", [])
+        for position, stream in enumerate(subtitle_streams, start=1):
+            stream_index = stream.get("index")
+            if not isinstance(stream_index, int):
+                continue
+            parts = [f"Subtitle {position}", f"stream {stream_index}"]
+            if stream.get("language"):
+                parts.append(str(stream["language"]))
+            if stream.get("title"):
+                parts.append(str(stream["title"]))
+            parts.append(str(stream.get("codec") or "unknown"))
+            if not stream.get("extractable"):
+                parts.append("image-based / not text-extractable")
+            label = " · ".join(parts)
+            subtitle_labels.append(label)
+            subtitle_choices[label] = stream_index
+
+        if not subtitle_labels:
+            subtitle_labels = ["No internal subtitle track"]
+            subtitle_choices = {"No internal subtitle track": None}
+        self._subtitle_track_choices = subtitle_choices
+        self._subtitle_track_menu.configure(values=subtitle_labels)
+        self._subtitle_track_var.set(subtitle_labels[0])
+
         duration = info.get("duration")
         duration_text = f"{duration:.1f} s" if isinstance(duration, (int, float)) else "unknown"
         video_streams = info.get("video_streams", [])
@@ -578,9 +633,45 @@ class MainWindow(ctk.CTk):
         self._media_info_label.configure(
             text=(
                 f"Duration: {duration_text} · Format: {info.get('format_name', 'unknown')} "
-                f"· Video: {video_text} · Audio tracks: {len(streams)}"
+                f"· Video: {video_text} · Audio tracks: {len(streams)} "
+                f"· Subtitle tracks: {len(subtitle_streams)}"
             ),
             text_color=color("muted"),
+        )
+
+    def _extract_selected_subtitle(self) -> None:
+        """Extract the chosen embedded text subtitle track to the output folder."""
+        media_path = self._video_var.get().strip()
+        if not media_path or not Path(media_path).is_file():
+            messagebox.showwarning(
+                "No media selected",
+                "Select a media file before extracting an embedded subtitle.",
+            )
+            return
+
+        subtitle_stream_index = self._subtitle_track_choices.get(
+            self._subtitle_track_var.get()
+        )
+        if subtitle_stream_index is None:
+            messagebox.showwarning(
+                "No subtitle track selected",
+                "The selected media has no internal subtitle track.",
+            )
+            return
+
+        try:
+            output_path = extract_subtitle_track(
+                media_path,
+                subtitle_stream_index,
+                output_dir=self._output_dir_var.get().strip() or None,
+            )
+        except Exception as exc:
+            messagebox.showerror("Subtitle extraction failed", str(exc))
+            return
+
+        messagebox.showinfo(
+            "Subtitle extracted",
+            f"Subtitle track saved to:\\n{output_path}",
         )
 
     def _browse_output(self) -> None:
