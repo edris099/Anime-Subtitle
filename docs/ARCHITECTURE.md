@@ -50,7 +50,7 @@ flowchart TD
 | `engines/cloudflare.py` | Cloudflare connectivity probe (empty payload), HTTP requests, retry handling, response parsing, and chunk reports. |
 | `utils/audio.py` | FFmpeg execution, selected-stream audio extraction, chunking, cancellation, and cleanup. |
 | `utils/media.py` | FFprobe container, duration, video, audio, and subtitle-stream inspection; safe extraction of text-based subtitles and optional PGS-to-SRT OCR orchestration. |
-| `utils/hardware.py` | Windows CPU/CUDA capability checks, approximate per-model resource profiles, compatibility assessment, and recommendation among healthy installed models. |
+| `utils/hardware.py` | Windows CPU/CUDA capability checks, approximate per-model resource profiles, compatibility assessment, recommendation among healthy installed models, and conservative project-drive free-space preflight. |
 | `utils/model_manager.py` | Local-only Faster-Whisper cache lookup, minimal model-file validation, and explicit-consent model download. |
 | `utils/security.py` | OS keyring credential storage and environment fallback. |
 | `subtitle/srt.py` | SRT timestamp formatting, validation, and export. |
