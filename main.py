@@ -427,7 +427,9 @@ def process_video(
                         initial_prompt=initial_prompt,
                         on_chunk_done=chunk_callback,
                         should_cancel=should_cancel,
-                        completed_chunks=list(completed_records.values()),
+                        completed_chunks=(
+                            list(completed_records.values()) if completed_records else None
+                        ),
                         on_chunk_result=(
                             on_chunk_result if callable(checkpoint_callback) else None
                         ),
@@ -453,7 +455,9 @@ def process_video(
                         chunks,
                         on_chunk_done=chunk_callback,
                         should_cancel=should_cancel,
-                        completed_chunks=list(completed_records.values()),
+                        completed_chunks=(
+                            list(completed_records.values()) if completed_records else None
+                        ),
                         on_chunk_result=(
                             on_chunk_result if callable(checkpoint_callback) else None
                         ),
@@ -506,24 +510,6 @@ def process_video(
         result["completed_chunk_count"] = total_chunks
         result["total_chunks"] = total_chunks
         persist_checkpoint(None)
-
-    if not isinstance(result, dict):
-        raise TypeError("Transcription engine returned an invalid result object.")
-
-    engine_segments = result.get("segments")
-    if not engine_segments:
-        errors = result.get("errors", [])
-        if errors:
-            first_error = errors[0]
-            if isinstance(first_error, dict):
-                detail = first_error.get("error", "Unknown transcription error")
-            else:
-                detail = str(first_error)
-            raise RuntimeError(
-                f"No subtitle segments were generated. "
-                f"{len(errors)} chunk(s) failed. First error: {detail}"
-            )
-        raise RuntimeError("The transcription engine returned no subtitle segments.")
 
     raw_segments = result.get("raw_segments")
     if not isinstance(raw_segments, list):
