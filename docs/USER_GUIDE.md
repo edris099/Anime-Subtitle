@@ -21,7 +21,8 @@ Video and audio files use the same chunked transcription pipeline. Audio-only fi
 | Media file | Select a video or an MP3, WAV, or FLAC audio file. |
 | Audio track | Choose one of the detected audio streams. The default is the first detected audio track. |
 | Media details | Review duration, container format, video dimensions, and the number of audio and subtitle tracks. |
-| Embedded subtitle | Choose an internal subtitle track and extract it when its codec is text-based. |
+| Embedded subtitle | Choose an internal subtitle track. Text tracks are extracted directly; PGS image tracks can be converted with optional OCR. |
+| PGS OCR language | Use the track language tag or enter a code such as `eng`, `jpn`, or `fas`. |
 | Import SRT / VTT | Load an external timed subtitle into the results panel. |
 | Shift / Apply offset | Move all cue start/end times by the entered signed number of seconds. |
 | Save synchronized subtitle | Export the loaded and synchronized cues as SRT or WebVTT. |
@@ -92,7 +93,7 @@ The transcription workflow accepts video files and MP3, WAV, or FLAC audio files
 
 For a file with multiple audio streams, use **Audio track** to select the stream. Each choice includes FFprobe's global stream index and, when available, the language, track title, and codec. The chosen stream is passed explicitly to FFmpeg; the default is the first detected stream.
 
-For embedded subtitles, **Embedded subtitle** lists the stream index, language, title, and codec. Select a text-based track and press **Extract subtitle** to save it under the selected output folder. SubRip, ASS/SSA, WebVTT, and MOV_TEXT are supported by the current extraction mapping. Bitmap tracks such as PGS are identified but cannot be exported as editable text without OCR; the app reports this limitation rather than returning a fake text file.
+For embedded subtitles, **Embedded subtitle** lists the stream index, language, title, and codec. Select a text-based track and press **Extract subtitle** to save it under the selected output folder. SubRip, ASS/SSA, WebVTT, and MOV_TEXT are supported by the direct extraction mapping. PGS image tracks can be converted to SRT with the optional OCR dependency: install it with `python -m pip install -r requirements-ocr.txt`, select the PGS stream, and check the language in **PGS OCR language** (for example `eng`, `jpn`, or `fas`). FFmpeg extracts only the chosen stream, then RapidOCR reads the image cues and keeps their presentation timestamps. The OCR job runs in a background worker and supports cancellation. The first run may download OCR model files. The app does not silently guess a language when the track metadata is missing; enter it manually. OCR text can contain errors, so proofread the SRT before using it. Other bitmap formats are not yet supported by this OCR path.
 
 Use **Import SRT / VTT** to load an external timed subtitle. Enter a signed offset in seconds: positive values move cues later, negative values move them earlier. **Apply offset** shifts all cue timestamps together; cues that would finish before time zero are removed. Press **Save synchronized subtitle** to write the result as SRT or WebVTT without changing the imported source file.
 

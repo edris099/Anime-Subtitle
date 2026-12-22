@@ -30,6 +30,7 @@ A personal Windows desktop application that generates and exports subtitles from
 - Raw engine segments are retained separately from normalized timed subtitle segments.
 - FFprobe inspection of duration, container, video properties, audio streams, and embedded subtitle streams.
 - Selection of an audio stream in multi-track media and extraction of embedded text-based subtitle tracks.
+- Optional PGS bitmap subtitle OCR to editable SRT, with a selectable language and background processing.
 - External SRT/WebVTT import, global timestamp shifting, and synchronized SRT/WebVTT save.
 - Cue-by-cue text editing, separate translated subtitle files, and plain-text translation import with strict cue-count alignment.
 - Progress reporting, cancellation, logs, overlap reconciliation, and quality-review diagnostics.
@@ -43,6 +44,7 @@ A personal Windows desktop application that generates and exports subtitles from
 - Windows 10/11.
 - Python 3.11 or newer.
 - FFmpeg and FFprobe available on PATH.
+- Optional PGS OCR: install `requirements-ocr.txt` for the RapidOCR backend; no separate OCR executable is required.
 - Internet access for the first offline model download and for Cloudflare processing.
 - Cloudflare credentials only when using the online engine.
 - NVIDIA GPU plus a compatible CUDA/cuDNN runtime only when selecting CUDA.
@@ -64,6 +66,14 @@ Check FFmpeg:
 ffmpeg -version
 ffprobe -version
 ```
+
+Optional PGS image-subtitle OCR support:
+
+```powershell
+python -m pip install -r requirements-ocr.txt
+```
+
+The first OCR run may download its language model. Select the track language in the **PGS OCR language** field (for example `eng`, `jpn`, or `fas`). OCR output must be proofread; recognition errors are possible. PGS conversion runs in the background and can be cancelled.
 
 ## Run
 

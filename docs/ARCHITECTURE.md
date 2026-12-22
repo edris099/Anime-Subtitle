@@ -48,7 +48,7 @@ flowchart TD
 | `engines/offline.py` | Faster-Whisper lifecycle, decoding, language handling, diagnostics, and overlap reconciliation. |
 | `engines/cloudflare.py` | Cloudflare HTTP requests, retry handling, response parsing, and chunk reports. |
 | `utils/audio.py` | FFmpeg execution, selected-stream audio extraction, chunking, cancellation, and cleanup. |
-| `utils/media.py` | FFprobe container, duration, video, audio, and subtitle-stream inspection; safe extraction of text-based embedded subtitles. |
+| `utils/media.py` | FFprobe container, duration, video, audio, and subtitle-stream inspection; safe extraction of text-based subtitles and optional PGS-to-SRT OCR orchestration. |
 | `utils/hardware.py` | Windows hardware capability checks and validation of the selected CPU/CUDA compute type. |
 | `utils/security.py` | OS keyring credential storage and environment fallback. |
 | `subtitle/srt.py` | SRT timestamp formatting, validation, and export. |
@@ -64,7 +64,8 @@ flowchart TD
 ## Runtime behavior
 
 - FFmpeg and FFprobe are invoked as subprocesses.
-- FFprobe reports media metadata and global stream indexes; the selected audio stream is passed to FFmpeg through an explicit map.
+- FFprobe reports media metadata and global stream indexes; the selected audio stream is passed to FFmpeg through an explicit map. PGS extraction likewise maps the exact global subtitle stream to a temporary SUP file before OCR.
+- Optional PGS OCR is delegated to the pgsrip RapidOCR backend in a cancellable background subprocess; the output is atomically published only after a non-empty SRT is produced.
 - Direct audio input and video audio extraction both normalize to mono 16 kHz PCM WAV before chunking.
 - Long audio is processed in overlapping chunks.
 - GUI transcription runs in a worker thread.
