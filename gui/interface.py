@@ -806,6 +806,23 @@ class MainWindow(ctk.CTk):
             side="left", padx=(0, PAD_SM)
         )
         ctk.CTkEntry(chunk_row, textvariable=self._overlap_var, width=70).pack(side="left")
+        ctk.CTkButton(
+            chunk_row, text="?", width=28, height=26,
+            command=lambda: messagebox.showinfo(
+                "Chunk / Overlap",
+                "Chunk: duration of each audio segment in seconds. Larger values "
+                "may use more memory; smaller values create more segments.\n"
+                "Overlap: shared audio between adjacent segments in seconds. "
+                "More overlap may reduce cut-off words but increases processing.\n"
+                "Suggested starting point: 30 s / 3 s. Overlap must be smaller than Chunk.\n\n"
+                "قطعه: مدت هر بخش صوتی به ثانیه. مقدار بزرگ‌تر ممکن است حافظهٔ بیشتری مصرف کند؛ "
+                "مقدار کوچک‌تر تعداد بخش‌ها را افزایش می‌دهد.\n"
+                "هم‌پوشانی: مدت صوت مشترک دو بخش مجاور به ثانیه. مقدار بیشتر ممکن است "
+                "قطع کلمات را کاهش دهد، اما پردازش را بیشتر می‌کند.\n"
+                "پیشنهاد اولیه: ۳۰ / ۳ ثانیه. هم‌پوشانی باید کمتر از مدت قطعه باشد.",
+                parent=parent,
+            ),
+        ).pack(side="left", padx=(PAD_XS, 0))
 
         # Offline hardware row. These settings are user-selected and are
         # never silently changed by the application.
