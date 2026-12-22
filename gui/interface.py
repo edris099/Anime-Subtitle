@@ -626,65 +626,46 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(3, weight=1)  # results
 
-        # Header
-        header = ctk.CTkFrame(self, fg_color="transparent")
+        # Project workspace: a distinct title and compact command toolbar.
+        header = ctk.CTkFrame(self, fg_color=color("panel"), corner_radius=RADIUS_MD)
         header.grid(row=0, column=0, sticky="ew", padx=PAD_LG, pady=(PAD_LG, PAD_SM))
         header.grid_columnconfigure(0, weight=1)
-        header.grid_columnconfigure(1, weight=1)
-        header.grid_columnconfigure(2, weight=1)
-        header.grid_columnconfigure(3, weight=1)
+        ctk.CTkLabel(header, text="AnimeSubtitle", font=FONT_TITLE,
+                     text_color=color("text")).grid(
+            row=0, column=0, sticky="w", padx=PAD_MD, pady=(PAD_SM, 0)
+        )
+        ctk.CTkLabel(header, text="Subtitle workspace", font=FONT_SMALL,
+                     text_color=color("muted")).grid(
+            row=1, column=0, sticky="w", padx=PAD_MD, pady=(0, PAD_SM)
+        )
+        toolbar = ctk.CTkFrame(header, fg_color="transparent")
+        toolbar.grid(row=0, column=1, rowspan=2, sticky="e", padx=PAD_MD, pady=PAD_SM)
+        for index, (label, action) in enumerate((
+            ("New project", self._create_new_project),
+            ("Open", self._open_project_dialog),
+            ("Recent", self._show_project_history),
+            ("Project ZIP", self._export_current_project),
+            ("Temp files", self._manage_temporary_files),
+            ("Credentials", self._open_credentials),
+            ("Log", self._toggle_log),
+        )):
+            ctk.CTkButton(
+                toolbar, text=label, width=76, height=30,
+                fg_color="transparent" if index else color("accent"),
+                border_width=1, text_color=color("text") if index else "#ffffff",
+                command=action,
+            ).grid(row=index // 4, column=index % 4, sticky="ew",
+                   padx=PAD_XS, pady=PAD_XS)
 
-        ctk.CTkLabel(
-            header, text="AnimeSubtitle", font=FONT_TITLE, text_color=color("text")
-        ).grid(row=0, column=0, sticky="w")
-
-        ctk.CTkButton(
-            header, text="New project", width=92, height=32,
-            command=self._create_new_project,
-        ).grid(row=0, column=1, padx=(PAD_SM, 0))
-
-        ctk.CTkButton(
-            header, text="Open", width=68, height=32,
-            fg_color="transparent", border_width=1, text_color=color("text"),
-            command=self._open_project_dialog,
-        ).grid(row=0, column=2, padx=(PAD_XS, 0))
-
-        ctk.CTkButton(
-            header, text="Recent", width=72, height=32,
-            fg_color="transparent", border_width=1, text_color=color("text"),
-            command=self._show_project_history,
-        ).grid(row=0, column=3, padx=(PAD_XS, 0))
-
-        ctk.CTkButton(
-            header, text="Project ZIP", width=88, height=32,
-            fg_color="transparent", border_width=1, text_color=color("text"),
-            command=self._export_current_project,
-        ).grid(row=1, column=0, sticky="ew", padx=(0, PAD_XS), pady=(PAD_XS, 0))
-
-        ctk.CTkButton(
-            header, text="Temp files", width=88, height=32,
-            fg_color="transparent", border_width=1, text_color=color("text"),
-            command=self._manage_temporary_files,
-        ).grid(row=1, column=1, sticky="ew", padx=PAD_XS, pady=(PAD_XS, 0))
-
-        ctk.CTkButton(
-            header, text="Credentials", width=104, height=32,
-            fg_color="transparent", border_width=1, text_color=color("text"),
-            command=self._open_credentials,
-        ).grid(row=1, column=2, sticky="ew", padx=PAD_XS, pady=(PAD_XS, 0))
-
-        ctk.CTkButton(
-            header, text="Log", width=58, height=32,
-            fg_color="transparent", border_width=1, text_color=color("text"),
-            command=self._toggle_log,
-        ).grid(row=1, column=3, sticky="ew", padx=(PAD_XS, 0), pady=(PAD_XS, 0))
-
-        # Settings panel
-        settings = ctk.CTkFrame(self, fg_color=color("panel"), corner_radius=RADIUS_MD)
+        # Keep all settings reachable on small screens without consuming the
+        # results area. The scrollable frame owns the settings grid.
+        settings = ctk.CTkScrollableFrame(
+            self, fg_color=color("panel"), corner_radius=RADIUS_MD,
+            height=230, label_text="Workspace settings",
+        )
         settings.grid(row=1, column=0, sticky="ew", padx=PAD_LG, pady=PAD_SM)
         settings.grid_columnconfigure(1, weight=1)
         settings.grid_columnconfigure(3, weight=1)
-
         self._build_settings_row(settings)
 
         # Action bar
@@ -727,21 +708,25 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
         self._results_frame.grid_columnconfigure(0, weight=1)
         self._results_frame.grid_rowconfigure(1, weight=1)
 
+        results_header = ctk.CTkFrame(self._results_frame, fg_color="transparent")
+        results_header.grid(row=0, column=0, columnspan=3, sticky="ew",
+                            padx=PAD_MD, pady=(PAD_MD, PAD_SM))
+        results_header.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(
-            self._results_frame, text="Results", font=FONT_SUBTITLE,
+            results_header, text="Results", font=FONT_SUBTITLE,
             text_color=color("text"),
-        ).grid(row=0, column=0, sticky="w", padx=PAD_MD, pady=(PAD_MD, PAD_SM))
+        ).grid(row=0, column=0, sticky="w")
 
         ctk.CTkButton(
-            self._results_frame, text="Edit / translate cues", width=160,
+            results_header, text="Edit / translate cues", width=160,
             fg_color="transparent", border_width=1, text_color=color("text"),
             command=self._open_cue_editor,
-        ).grid(row=0, column=1, sticky="e", padx=PAD_MD, pady=(PAD_MD, PAD_SM))
+        ).grid(row=0, column=1, sticky="e", padx=PAD_XS)
         ctk.CTkButton(
-            self._results_frame, text="Import translation TXT", width=160,
+            results_header, text="Import translation TXT", width=160,
             fg_color="transparent", border_width=1, text_color=color("text"),
             command=self._import_translation_txt,
-        ).grid(row=0, column=2, sticky="e", padx=(0, PAD_MD), pady=(PAD_MD, PAD_SM))
+        ).grid(row=0, column=2, sticky="e", padx=PAD_XS)
 
         self._results_text = ctk.CTkTextbox(
             self._results_frame, font=FONT_MONO, wrap="word",
