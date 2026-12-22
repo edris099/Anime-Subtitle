@@ -99,3 +99,44 @@ def test_process_video_cleans_chunks_when_transcription_fails(tmp_path, monkeypa
         )
 
     assert cleaned == [chunks]
+
+
+
+def test_main_launches_gui_when_no_arguments_are_given(monkeypatch):
+    launched = []
+
+    monkeypatch.setattr(main, "setup_logging", lambda: None)
+    monkeypatch.setattr(main, "_check_config_or_warn", lambda: None)
+
+    from gui import interface
+
+    monkeypatch.setattr(interface, "run_gui", lambda: launched.append(True))
+
+    assert main.main([]) == 0
+    assert launched == [True]
+
+
+def test_main_cli_flag_keeps_interactive_terminal_workflow(monkeypatch, tmp_path):
+    video = tmp_path / "episode.mkv"
+    video.write_bytes(b"video")
+    calls = []
+
+    monkeypatch.setattr(main, "setup_logging", lambda: None)
+    monkeypatch.setattr(main, "_check_config_or_warn", lambda: None)
+    monkeypatch.setattr("builtins.input", lambda _prompt: str(video))
+    monkeypatch.setattr(main, "_ask_for_engine", lambda: "offline")
+    monkeypatch.setattr(
+        main,
+        "process_video",
+        lambda **kwargs: calls.append(kwargs) or {
+            "engine": "offline",
+            "segments": [],
+            "output_path": str(tmp_path / "episode.srt"),
+            "performance": {},
+        },
+    )
+    monkeypatch.setattr(main, "_print_result", lambda _result: None)
+
+    assert main.main(["--cli"]) == 0
+    assert len(calls) == 1
+    assert calls[0]["video_path"] == str(video)
