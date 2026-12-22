@@ -68,6 +68,8 @@ def test_process_video_runs_pipeline_and_exports_srt(tmp_path, monkeypatch):
     assert "Test subtitle" in output.read_text(encoding="utf-8")
     assert result["segments"][0]["text"] == "Test subtitle"
     assert result["raw_segments"][0]["text"] == "Test subtitle"
+    assert result["quality_report"]["score"] == 100
+    assert result["quality_report"]["issue_count"] == 0
     assert result["output_paths"]["srt"] == str(output)
     assert result["engine"] == "offline"
     assert result["device"] == "cpu"
