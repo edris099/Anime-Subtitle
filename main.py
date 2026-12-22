@@ -7,10 +7,8 @@ passing a video path (or using ``--cli``) runs the command-line workflow.
 
 from __future__ import annotations
 
-import argparse
 import gc
 import math
-import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -155,6 +153,8 @@ def process_video(
         video_path: str | Path,
         engine_name: str = "offline",
         model_size: str = DEFAULT_MODEL,
+        device: str = "cpu",
+        compute_type: str = "int8",
         language: str | None = DEFAULT_LANGUAGE,
         initial_prompt: str | None = None,
         chunk_length: float = 30,
@@ -276,7 +276,11 @@ def process_video(
     try:
         if engine_name == "offline":
             notify("offline_model_loading", 0, 0)
-            offline_engine = OfflineEngine(model_size=model_size)
+            offline_engine = OfflineEngine(
+                model_size=model_size,
+                device=device,
+                compute_type=compute_type,
+            )
             try:
                 with tracker.measure("offline_model_loading"):
                     offline_engine.load_model()
@@ -349,6 +353,8 @@ def process_video(
 
     result["segments"] = segments
     result["engine"] = engine_name
+    result["device"] = device if engine_name == "offline" else None
+    result["compute_type"] = compute_type if engine_name == "offline" else None
     result["requested_language"] = language
     result["effective_language"] = effective_language
     result["video_path"] = str(video)
@@ -368,226 +374,22 @@ def process_video(
     return result
 
 
-def _ask_for_engine() -> str:
-    print("\nموتور پردازش را انتخاب کن:")
-    print("  1) آفلاین (Faster-Whisper)")
-    print("  2) آنلاین (Cloudflare)")
-    choice = input("انتخاب [1]: ").strip() or "1"
-    if choice == "1":
-        return "offline"
-    if choice == "2":
-        return "cloudflare"
-    raise ValueError("انتخاب موتور نامعتبر است؛ عدد ۱ یا ۲ را وارد کن.")
-
-
-def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Transcribe a video and export subtitles as an SRT file."
-    )
-    parser.add_argument("video", nargs="?", help="Path to the source video file.")
-    mode_group = parser.add_mutually_exclusive_group()
-    mode_group.add_argument(
-        "--gui",
-        action="store_true",
-        help="Launch the graphical user interface (the default when no video is given).",
-    )
-    mode_group.add_argument(
-        "--cli",
-        action="store_true",
-        help="Use the command-line workflow; prompt for a video path when omitted.",
-    )
-    parser.add_argument(
-        "--engine",
-        choices=SUPPORTED_ENGINES,
-        help="Transcription engine: offline or cloudflare.",
-    )
-    parser.add_argument(
-        "--model",
-        default=DEFAULT_MODEL,
-        help=f"Offline Faster-Whisper model (default: {DEFAULT_MODEL}).",
-    )
-    parser.add_argument(
-        "--language",
-        choices=("auto",) + tuple(SUPPORTED_LANGUAGES),
-        default="auto",
-        help="Recognition language (default: auto).",
-    )
-    parser.add_argument(
-        "--prompt",
-        default=None,
-        help="Optional vocabulary/context prompt for offline recognition.",
-    )
-    parser.add_argument(
-        "--chunk-length",
-        type=float,
-        default=30,
-        help="Audio chunk length in seconds (default: 30).",
-    )
-    parser.add_argument(
-        "--overlap",
-        type=float,
-        default=3,
-        help="Overlap between chunks in seconds (default: 3).",
-    )
-    parser.add_argument(
-        "--output-dir",
-        default=None,
-        help="Optional directory for generated SRT files.",
-    )
-    return parser
-
-
-def _format_error_line(error: Any) -> str:
-    """Format one error record from ``result['errors']`` consistently."""
-    if not isinstance(error, dict):
-        return f"  {error}"
-
-    chunk = error.get("chunk", "?")
-    message = error.get("error", "Unknown error")
-    error_type = error.get("error_type")
-    status_code = error.get("status_code")
-
-    parts = [f"  قطعه {chunk}:"]
-    if error_type:
-        parts.append(f"[{error_type}]")
-    if status_code is not None:
-        parts.append(f"(HTTP {status_code})")
-    parts.append(str(message))
-    return " ".join(parts)
-
-
-def _print_result(result: dict[str, Any]) -> None:
-    summary = result.get("summary") or result.get("quality_summary") or {}
-    engine = result.get("engine")
-
-    print("\nپردازش تمام شد.")
-    print(f"موتور: {engine}")
-    print(f"تعداد زیرنویس‌ها: {len(result.get('segments', []))}")
-
-    language = result.get("language")
-    if language:
-        probability = result.get("language_probability")
-        confidence_text = (
-            f" (اطمینان: {probability:.1%})"
-            if isinstance(probability, (int, float))
-            else ""
-        )
-        print(f"زبان تشخیص‌داده‌شده: {language}{confidence_text}")
-    elif engine == "cloudflare":
-        print("زبان تشخیص‌داده‌شده: در پاسخ API گزارش نشده است.")
-
-    # Chunk statistics: Cloudflare keeps them in `summary`, offline keeps
-    # per-chunk records in `chunk_reports`.
-    if "chunks_total" in summary:
-        for key in ("chunks_total", "chunks_processed", "chunks_failed"):
-            if key in summary:
-                print(f"{key}: {summary[key]}")
-    elif "chunk_reports" in result:
-        reports = result["chunk_reports"]
-        total = len(reports)
-        failed = sum(1 for r in reports if r.get("status") == "error")
-        print(f"chunks_total: {total}")
-        print(f"chunks_processed: {total - failed}")
-        print(f"chunks_failed: {failed}")
-
-    # Quality summary is meaningful for offline only.
-    if "needs_review" in summary and summary.get("needs_review", 0):
-        high_risk = summary.get("high_risk", 0)
-        if high_risk > 0:
-            print(
-                f"نیازمند بازبینی: {summary['needs_review']} "
-                f"(پرخطر: {high_risk})"
-            )
-        else:
-            print(f"نیازمند بازبینی: {summary['needs_review']}")
-
-    print(f"\nفایل زیرنویس جدید: {result['output_path']}")
-    print("\nزمان اجرای مراحل:")
-    for stage, seconds in result.get("performance", {}).items():
-        print(f"  {stage}: {seconds:.4f} s")
-
-    errors = result.get("errors", [])
-    if errors:
-        print(f"\nهشدار: {len(errors)} قطعه با خطا روبه‌رو شده است:")
-        for error in errors:
-            print(_format_error_line(error))
-
-
 def _check_config_or_warn() -> None:
     problems = validate_config()
+    logger = get_logger("main")
     for problem in problems:
-        print(f"هشدار پیکربندی: {problem}", file=sys.stderr)
+        logger.warning("Configuration issue: %s", problem)
 
 
-def main(argv: list[str] | None = None) -> int:
+def main() -> int:
+    """Launch the Windows desktop application."""
     setup_logging()
-    logger = get_logger("main.cli")
-
-    parser = _build_parser()
-    args = parser.parse_args(argv)
-
     _check_config_or_warn()
 
-    try:
-        # Desktop-first behavior: a plain ``python main.py`` opens the GUI.
-        # Keep the CLI available for scripted runs with a video path and for
-        # interactive terminal use through the explicit ``--cli`` option.
-        if args.gui or (not args.cli and not args.video):
-            from gui.interface import run_gui
+    from gui.interface import run_gui
 
-            run_gui()
-            return 0
-
-        video_path = args.video
-        if not video_path:
-            video_path = input("مسیر فایل ویدیو: ").strip().strip('"')
-        if not video_path:
-            raise ValueError("مسیر ویدیو وارد نشده است.")
-
-        engine_name = args.engine or _ask_for_engine()
-        language = None if args.language == "auto" else args.language
-
-        if engine_name == "cloudflare" and language is not None:
-            print(
-                "توجه: Cloudflare از انتخاب دستی زبان پشتیبانی نمی‌کند؛ "
-                "تشخیص خودکار استفاده می‌شود.",
-                file=sys.stderr,
-            )
-            logger.warning(
-                "CLI: language=%r requested for cloudflare; forcing auto-detect.",
-                language,
-            )
-            language = None
-
-        logger.info(
-            "CLI invoked: video=%s engine=%s model=%s language=%s",
-            Path(video_path).name,
-            engine_name,
-            args.model,
-            language or "auto",
-        )
-
-        result = process_video(
-            video_path=video_path,
-            engine_name=engine_name,
-            model_size=args.model,
-            language=language,
-            initial_prompt=args.prompt,
-            chunk_length=args.chunk_length,
-            overlap=args.overlap,
-            output_dir=args.output_dir,
-        )
-        _print_result(result)
-        return 0
-
-    except KeyboardInterrupt:
-        print("\nپردازش توسط کاربر متوقف شد.", file=sys.stderr)
-        logger.info("CLI cancelled by KeyboardInterrupt.")
-        return 130
-    except Exception as exc:
-        print(f"\nخطا: {exc.__class__.__name__}: {exc}", file=sys.stderr)
-        logger.exception("CLI failed: %s", exc)
-        return 1
+    run_gui()
+    return 0
 
 
 if __name__ == "__main__":
