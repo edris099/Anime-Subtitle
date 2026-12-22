@@ -19,7 +19,6 @@ The interface never blocks on I/O: all transcription work happens on
 from __future__ import annotations
 
 import math
-import threading
 from pathlib import Path
 from tkinter import filedialog, messagebox
 from typing import Any
@@ -28,13 +27,11 @@ import customtkinter as ctk
 
 from config import (
     DEFAULT_CHUNK_LENGTH_SECONDS,
-    DEFAULT_LANGUAGE,
     DEFAULT_MODEL,
     DEFAULT_OVERLAP_SECONDS,
     GUI_MIN_HEIGHT,
     GUI_MIN_WIDTH,
     GUI_WINDOW_TITLE,
-    LANGUAGE_LABELS,
     OUTPUT_DIR,
     SUPPORTED_LANGUAGES,
     validate_config,
