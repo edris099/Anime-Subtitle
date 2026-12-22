@@ -743,7 +743,7 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
         self._results_text = ctk.CTkTextbox(
             self._results_frame, font=FONT_MONO, wrap="word",
         )
-        self._results_text.grid(row=1, column=0, sticky="nsew", padx=PAD_MD, pady=(0, PAD_MD))
+        self._results_text.grid(row=1, column=0, columnspan=3, sticky="nsew", padx=PAD_MD, pady=(0, PAD_MD))
         self._results_text.configure(state="disabled")
 
         # Log (hidden by default)
