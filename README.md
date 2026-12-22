@@ -11,6 +11,7 @@ A personal Windows desktop application that generates and exports subtitles from
 4. Adjust chunk length and overlap when needed.
 5. Choose one or more output formats: SRT, WebVTT (VTT), and plain-text TXT.
 6. Start processing and review the generated subtitle segments.
+7. Import an external SRT/WebVTT subtitle when needed, synchronize it with a signed offset, and save the synchronized file.
 
 ## Available features
 
@@ -26,6 +27,9 @@ A personal Windows desktop application that generates and exports subtitles from
 - Explicit audio-stream selection for multi-track media; the chosen global stream index is mapped into FFmpeg.
 - Selectable SRT, WebVTT, and plain UTF-8 TXT exports.
 - Raw engine segments are retained separately from normalized timed subtitle segments.
+- FFprobe inspection of duration, container, video properties, audio streams, and embedded subtitle streams.
+- Selection of an audio stream in multi-track media and extraction of embedded text-based subtitle tracks.
+- External SRT/WebVTT import, global timestamp shifting, and synchronized SRT/WebVTT save.
 - Progress reporting, cancellation, logs, overlap reconciliation, and quality-review diagnostics.
 
 ## Windows requirements
@@ -87,6 +91,8 @@ Never commit `.env`, account IDs, API tokens, private videos, or audio files.
 - The output folder can be changed in the GUI.
 - Temporary extracted audio and chunk files are cleaned after processing.
 - The media picker includes video formats and MP3, WAV, and FLAC audio files.
+- Embedded SubRip, ASS/SSA, WebVTT, and MOV_TEXT subtitle tracks can be extracted; bitmap subtitle tracks are identified but require OCR for text conversion.
+- External subtitle files can be shifted by a signed number of seconds and saved as SRT or WebVTT.
 - When multiple audio tracks are present, choose a track by its stream index, language, title, and codec. The default uses the first detected audio track.
 
 ## Tests
