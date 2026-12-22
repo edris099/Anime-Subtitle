@@ -274,6 +274,7 @@ def test_process_video_resumes_completed_chunks_and_clears_checkpoint_after_expo
         "device": "cpu",
         "compute_type": "int8",
         "language": "en",
+        "initial_prompt": None,
         "chunk_length": 30.0,
         "overlap": 3.0,
         "audio_stream_index": None,
