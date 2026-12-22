@@ -57,11 +57,13 @@ Inspect the warning summary and log. Failed chunks may leave gaps. A successfull
 
 ## GUI cannot start
 
-Activate the virtual environment and run:
+Activate the virtual environment and run the desktop app:
 
 ```bash
-python main.py --gui
+python main.py
 ```
+
+The explicit `--gui` option is also available.
 
 If the error persists, reinstall dependencies and copy the full traceback from the terminal.
 
