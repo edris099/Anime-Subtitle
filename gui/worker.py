@@ -186,6 +186,7 @@ class SubtitleExtractionConfig:
     subtitle_stream_index: int
     ocr_language: str
     output_dir: str | None = None
+    project_path: str | None = None
 
 
 class SubtitleExtractionWorker:
@@ -233,6 +234,7 @@ class SubtitleExtractionWorker:
                 cfg.ocr_language,
                 output_dir=cfg.output_dir,
                 should_cancel=self._cancel_event.is_set,
+                project_path=cfg.project_path,
             )
             if self._cancel_event.is_set():
                 try:
