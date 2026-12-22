@@ -52,6 +52,7 @@ flowchart TD
 | `subtitle/vtt.py` | WebVTT timestamp formatting, validation, and export. |
 | `subtitle/importers.py` | UTF-8 SRT/WebVTT parsing into validated timed segment mappings. |
 | `subtitle/editor.py` | Safe per-cue text editing and one-line-per-cue translation mapping while preserving timecodes. |
+| `subtitle/quality.py` | Explainable heuristic quality scoring, text/timing diagnostics, and non-destructive duplicate suggestions. |
 | `subtitle/alignment.py` | Normalize and align timed subtitle segments and apply global timeline offsets. |
 | `subtitle/merger.py` | Merge overlapping subtitle collections and reconcile duplicates. |
 | `gui/interface.py` | CustomTkinter interface, project controls, and main-thread event handling. |
