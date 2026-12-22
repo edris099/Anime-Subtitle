@@ -122,3 +122,69 @@ def test_project_snapshot_is_created_without_recursively_archiving_backups(tmp_p
         names = archive.namelist()
     assert any(name.endswith("project.json") for name in names)
     assert not any("/backups/" in name.replace("\\", "/") for name in names)
+
+
+
+def test_resume_checkpoint_is_saved_outside_manifest_and_loaded(tmp_path):
+    from core.projects import (
+        build_resume_fingerprint,
+        load_resume_checkpoint,
+        resume_checkpoint_matches,
+        save_resume_checkpoint,
+    )
+
+    media = tmp_path / "episode.mkv"
+    media.write_bytes(b"video")
+    project = create_project("Resume Test", media, tmp_path / "projects")
+    fingerprint = build_resume_fingerprint(media, {"engine": "offline", "chunk": 30})
+    checkpoint = {
+        "version": 1,
+        "fingerprint": fingerprint,
+        "total_chunks": 4,
+        "completed_chunks": [
+            {
+                "index": 0,
+                "segments": [{"start": 0.0, "end": 1.0, "text": "Hello"}],
+                "report": {"language": "en", "language_probability": 0.99},
+            }
+        ],
+    }
+
+    saved = save_resume_checkpoint(project["project_path"], checkpoint)
+    assert saved["checkpoint"]["available"] is True
+    assert (Path(project["project_path"]) / "checkpoints" / "resume.json").is_file()
+    assert "completed_chunks" not in json.loads(
+        (Path(project["project_path"]) / "project.json").read_text(encoding="utf-8")
+    )["checkpoint"]
+
+    loaded = load_resume_checkpoint(project["project_path"])
+    assert loaded == checkpoint | {"updated_at": loaded["updated_at"]}
+    assert resume_checkpoint_matches(loaded, fingerprint) is True
+    assert resume_checkpoint_matches(loaded, {"different": True}) is False
+
+
+def test_clear_resume_checkpoint_removes_checkpoint_file(tmp_path):
+    from core.projects import save_resume_checkpoint
+
+    media = tmp_path / "episode.mkv"
+    media.write_bytes(b"video")
+    project = create_project("Clear Resume", media, tmp_path / "projects")
+    project_dir = Path(project["project_path"])
+    checkpoint_file = project_dir / "checkpoints" / "resume.json"
+    checkpoint_file.parent.mkdir(parents=True, exist_ok=True)
+    checkpoint_file.write_text("{}", encoding="utf-8")
+
+    saved = save_resume_checkpoint(project_dir, None)
+    assert saved["checkpoint"] is None
+    assert not checkpoint_file.exists()
+
+
+def test_resume_fingerprint_changes_when_source_media_changes(tmp_path):
+    from core.projects import build_resume_fingerprint
+
+    media = tmp_path / "episode.mkv"
+    media.write_bytes(b"first")
+    first = build_resume_fingerprint(media, {"model": "small"})
+    media.write_bytes(b"second with different size")
+    second = build_resume_fingerprint(media, {"model": "small"})
+    assert first != second
