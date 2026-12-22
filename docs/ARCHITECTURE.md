@@ -8,6 +8,9 @@ AnimeSubtitle separates orchestration, transcription engines, audio processing, 
 flowchart TD
     A[Video or audio file] --> B[FFprobe media and stream inspection]
     B --> C[Optional embedded text subtitle extraction]
+    P[External SRT / WebVTT] --> Q[Subtitle parser]
+    Q --> R[Global timeline offset]
+    R --> K
     B --> D[FFmpeg selected audio stream extraction]
     D --> E[Overlapping WAV chunks]
     E --> F{Selected ASR engine}
@@ -42,7 +45,8 @@ flowchart TD
 | `utils/security.py` | OS keyring credential storage and environment fallback. |
 | `subtitle/srt.py` | SRT timestamp formatting, validation, and export. |
 | `subtitle/vtt.py` | WebVTT timestamp formatting, validation, and export. |
-| `subtitle/alignment.py` | Normalize and align timed subtitle segments. |
+| `subtitle/importers.py` | UTF-8 SRT/WebVTT parsing into validated timed segment mappings. |
+| `subtitle/alignment.py` | Normalize and align timed subtitle segments and apply global timeline offsets. |
 | `subtitle/merger.py` | Merge overlapping subtitle collections and reconcile duplicates. |
 | `gui/interface.py` | CustomTkinter interface and main-thread event handling. |
 | `gui/worker.py` | Background worker and progress/result/error events. |
