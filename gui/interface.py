@@ -1817,7 +1817,10 @@ class MainWindow(ctk.CTk):
         """Download the selected offline model only after explicit confirmation."""
         if self._engine_var.get() != "offline":
             return
-        if self._worker and self._worker.is_running():
+        if (
+            (self._worker and self._worker.is_running())
+            or (self._subtitle_worker and self._subtitle_worker.is_running())
+        ):
             return
         if self._model_download_thread and self._model_download_thread.is_alive():
             return
@@ -2112,6 +2115,11 @@ class MainWindow(ctk.CTk):
     def _set_running(self, running: bool) -> None:
         self._start_button.configure(state="disabled" if running else "normal")
         self._cancel_button.configure(state="normal" if running else "disabled")
+        if hasattr(self, "_download_model_button"):
+            enabled = not running and self._engine_var.get() == "offline"
+            self._download_model_button.configure(
+                state="normal" if enabled else "disabled"
+            )
 
     # ------------------------------------------------------------------ #
     # Event loop
