@@ -5,7 +5,13 @@ from __future__ import annotations
 import pytest
 import requests
 
-from engines.cloudflare import (\n    CloudflareEngine,\n    CloudflareTransientError,\n    _parse_timestamp,\n    _parse_vtt,\n    _parse_words,\n)
+from engines.cloudflare import (
+    CloudflareEngine,
+    CloudflareTransientError,
+    _parse_timestamp,
+    _parse_vtt,
+    _parse_words,
+)
 
 
 @pytest.mark.parametrize(
