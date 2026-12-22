@@ -52,6 +52,7 @@ from config import (
     validate_config,
 )
 from gui.subtitle_session import build_subtitle_session
+from gui.temp_files import TemporaryFilesDialog
 from gui.styles import (
     FONT_BODY,
     FONT_BUTTON,
@@ -627,16 +628,22 @@ class MainWindow(ctk.CTk):
         ).grid(row=0, column=4, padx=(PAD_XS, 0))
 
         ctk.CTkButton(
+            header, text="Temp files", width=88, height=32,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._manage_temporary_files,
+        ).grid(row=0, column=5, padx=(PAD_XS, 0))
+
+        ctk.CTkButton(
             header, text="Credentials", width=104, height=32,
             fg_color="transparent", border_width=1, text_color=color("text"),
             command=self._open_credentials,
-        ).grid(row=0, column=5, padx=(PAD_XS, 0))
+        ).grid(row=0, column=6, padx=(PAD_XS, 0))
 
         ctk.CTkButton(
             header, text="Log", width=58, height=32,
             fg_color="transparent", border_width=1, text_color=color("text"),
             command=self._toggle_log,
-        ).grid(row=0, column=6, padx=(PAD_XS, 0))
+        ).grid(row=0, column=7, padx=(PAD_XS, 0))
 
         # Settings panel
         settings = ctk.CTkFrame(self, fg_color=color("panel"), corner_radius=RADIUS_MD)
@@ -1220,6 +1227,27 @@ class MainWindow(ctk.CTk):
                 justify="left",
                 wraplength=480,
             ).pack(fill="x", padx=PAD_SM, pady=(0, PAD_XS))
+
+    def _manage_temporary_files(self) -> None:
+        """Open explicit cleanup for retained intermediates in the active project."""
+        if not self._current_project:
+            messagebox.showwarning(
+                "No project",
+                "Create or open a project before managing temporary files.",
+                parent=self,
+            )
+            return
+        if (
+            (self._worker and self._worker.is_running())
+            or (self._subtitle_worker and self._subtitle_worker.is_running())
+        ):
+            messagebox.showwarning(
+                "Processing active",
+                "Temporary files cannot be deleted while a processing task is running.",
+                parent=self,
+            )
+            return
+        TemporaryFilesDialog(self, self._current_project["project_path"])
 
     def _export_current_project(self) -> None:
         if not self._current_project:
