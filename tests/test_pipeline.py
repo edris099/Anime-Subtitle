@@ -73,7 +73,6 @@ def test_pipeline_honors_cancellation_before_engine_call():
     assert engine.received is None
 
 
-
 def test_pipeline_rejects_non_finite_timestamp():
     engine = FakeEngine({
         "segments": [{"start": float("nan"), "end": 2, "text": "invalid"}],
@@ -90,3 +89,18 @@ def test_pipeline_rejects_non_string_text():
 
     with pytest.raises(TranscriptionError):
         TranscriptionPipeline(engine).run([])
+
+
+def test_pipeline_keeps_raw_segments_before_normalizing():
+    engine = FakeEngine({
+        "segments": [
+            {"start": 2, "end": 3, "text": " second "},
+            {"start": 0, "end": 1, "text": " first "},
+        ],
+    })
+
+    result = TranscriptionPipeline(engine).run([])
+
+    assert result["raw_segments"][0]["text"] == " second "
+    assert result["raw_segments"][1]["text"] == " first "
+    assert [item["text"] for item in result["segments"]] == ["first", "second"]
