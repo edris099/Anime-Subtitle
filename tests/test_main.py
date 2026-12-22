@@ -101,7 +101,6 @@ def test_process_video_cleans_chunks_when_transcription_fails(tmp_path, monkeypa
     assert cleaned == [chunks]
 
 
-
 def test_main_launches_gui_when_no_arguments_are_given(monkeypatch):
     launched = []
 
