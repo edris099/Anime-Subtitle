@@ -11,6 +11,7 @@ from core.models import Segment, SubtitleDocument
 from subtitle.alignment import align_segments, offset_segments
 from subtitle.merger import merge_documents, merge_segments
 from subtitle.srt import format_timestamp as srt_ts, save_srt
+from subtitle.txt import save_txt
 from subtitle.vtt import format_timestamp as vtt_ts, save_vtt
 
 
@@ -64,6 +65,26 @@ def test_save_vtt_replaces_arrow_in_text(tmp_path: Path):
     assert content.startswith("WEBVTT")
     assert "a → b" in content
     assert "a --> b" not in content
+
+
+def test_save_txt_writes_only_utf8_transcript_text(tmp_path: Path):
+    output = save_txt(
+        [
+            {"start": 0.0, "end": 1.0, "text": "你好"},
+            {"start": 1.5, "end": 2.5, "text": "سلام"},
+        ],
+        tmp_path / "transcript.txt",
+    )
+    content = output.read_text(encoding="utf-8")
+    assert content == "你好\nسلام\n"
+    assert "-->" not in content
+    assert "00:00:" not in content
+    assert not content.startswith("1\n")
+
+
+def test_save_txt_rejects_empty_input(tmp_path: Path):
+    with pytest.raises(SubtitleExportError):
+        save_txt([], tmp_path / "empty.txt")
 
 
 def test_align_segments_applies_chunk_offset_and_clips():
