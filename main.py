@@ -23,6 +23,7 @@ from config import (
     validate_config,
 )
 from core.exceptions import OperationCancelledError
+from core.projects import build_resume_fingerprint, resume_checkpoint_matches
 from core.pipeline import TranscriptionPipeline
 from engines.cloudflare import CloudflareEngine
 from engines.offline import OfflineEngine
@@ -175,6 +176,8 @@ def process_video(
         audio_stream_index: int | None = None,
         progress_callback: Callable[[str, int, int], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
+        resume_checkpoint: dict[str, Any] | None = None,
+        checkpoint_callback: Callable[[dict[str, Any] | None], None] | None = None,
 ) -> dict[str, Any]:
     """Transcribe a video and save a new SRT file.
 
@@ -308,11 +311,94 @@ def process_video(
     logger.info("Audio split into %d chunks", len(chunks))
 
     total_chunks = len(chunks)
+    fingerprint_settings = {
+        "engine": engine_name,
+        "model_size": model_size if engine_name == "offline" else None,
+        "device": device if engine_name == "offline" else None,
+        "compute_type": compute_type if engine_name == "offline" else None,
+        "language": effective_language if engine_name == "offline" else None,
+        "chunk_length": chunk_length,
+        "overlap": overlap,
+        "audio_stream_index": audio_stream_index,
+    }
+    fingerprint = build_resume_fingerprint(video, fingerprint_settings)
+
+    completed_records: dict[int, dict[str, Any]] = {}
+    if resume_checkpoint is not None:
+        if not resume_checkpoint_matches(resume_checkpoint, fingerprint):
+            raise ValueError(
+                "The saved resume checkpoint does not match this media file or "
+                "the selected transcription settings. Clear the checkpoint and "
+                "start a new transcription."
+            )
+        raw_completed = resume_checkpoint.get("completed_chunks")
+        if not isinstance(raw_completed, list):
+            raise ValueError("The saved resume checkpoint has invalid chunk records.")
+        for record in raw_completed:
+            if not isinstance(record, dict):
+                raise ValueError("The saved resume checkpoint contains an invalid chunk.")
+            index = record.get("index")
+            if (
+                isinstance(index, bool)
+                or not isinstance(index, int)
+                or index < 0
+                or index >= total_chunks
+                or not isinstance(record.get("segments"), list)
+                or not isinstance(record.get("report"), dict)
+            ):
+                raise ValueError("The saved resume checkpoint contains an invalid chunk record.")
+            chunk = chunks[index]
+            try:
+                saved_start = float(record.get("start"))
+                saved_end = float(record.get("end"))
+                actual_start = float(chunk["start"])
+                actual_end = float(chunk["end"])
+            except (TypeError, ValueError, KeyError) as exc:
+                raise ValueError("The saved resume checkpoint has invalid chunk timing.") from exc
+            if abs(saved_start - actual_start) > 0.002 or abs(saved_end - actual_end) > 0.002:
+                raise ValueError(
+                    "The saved resume checkpoint chunk boundaries do not match "
+                    "the newly extracted media chunks."
+                )
+            completed_records[index] = record
+
+    checkpoint_state: dict[str, Any] = {
+        "version": 1,
+        "fingerprint": fingerprint,
+        "total_chunks": total_chunks,
+        "completed_chunks": [
+            completed_records[index] for index in sorted(completed_records)
+        ],
+    }
+    checkpoint_error: Exception | None = None
+
+    def persist_checkpoint(payload: dict[str, Any] | None) -> None:
+        nonlocal checkpoint_error
+        if not callable(checkpoint_callback):
+            return
+        try:
+            checkpoint_callback(payload)
+            checkpoint_error = None
+        except Exception as exc:
+            checkpoint_error = exc
+            logger.exception("Could not persist transcription checkpoint.")
+
+    def on_chunk_result(record: dict[str, Any]) -> None:
+        index = record.get("index")
+        if isinstance(index, bool) or not isinstance(index, int):
+            raise ValueError("Transcription engine returned a chunk checkpoint with no valid index.")
+        if index < 0 or index >= total_chunks:
+            raise ValueError("Transcription engine returned an out-of-range chunk checkpoint.")
+        completed_records[index] = record
+        checkpoint_state["completed_chunks"] = [
+            completed_records[item] for item in sorted(completed_records)
+        ]
+        persist_checkpoint(dict(checkpoint_state))
+
     chunk_progress = {"count": 0}
 
     def chunk_callback() -> None:
-        # Defensive clamp: if an engine ever calls on_chunk_done more than
-        # once per chunk, the progress bar must never exceed 100%.
+        # Completed chunks from a previous run are counted as finished too.
         chunk_progress["count"] = min(chunk_progress["count"] + 1, total_chunks)
         notify("transcription", chunk_progress["count"], total_chunks)
 
@@ -329,7 +415,11 @@ def process_video(
                     offline_engine.load_model()
 
                 check_cancel("offline transcription")
-                logger.info("Starting offline transcription (%d chunks)", total_chunks)
+                logger.info(
+                    "Starting offline transcription (%d chunks; resuming %d)",
+                    total_chunks,
+                    len(completed_records),
+                )
                 with tracker.measure("offline_transcription"):
                     result = TranscriptionPipeline(offline_engine).run(
                         chunks,
@@ -337,6 +427,10 @@ def process_video(
                         initial_prompt=initial_prompt,
                         on_chunk_done=chunk_callback,
                         should_cancel=should_cancel,
+                        completed_chunks=list(completed_records.values()),
+                        on_chunk_result=(
+                            on_chunk_result if callable(checkpoint_callback) else None
+                        ),
                     )
             finally:
                 try:
@@ -348,16 +442,70 @@ def process_video(
 
         else:
             check_cancel("cloudflare transcription")
-            logger.info("Starting Cloudflare transcription (%d chunks)", total_chunks)
+            logger.info(
+                "Starting Cloudflare transcription (%d chunks; resuming %d)",
+                total_chunks,
+                len(completed_records),
+            )
             with CloudflareEngine() as cloudflare_engine:
                 with tracker.measure("cloudflare_transcription"):
                     result = TranscriptionPipeline(cloudflare_engine).run(
                         chunks,
                         on_chunk_done=chunk_callback,
                         should_cancel=should_cancel,
+                        completed_chunks=list(completed_records.values()),
+                        on_chunk_result=(
+                            on_chunk_result if callable(checkpoint_callback) else None
+                        ),
                     )
+    except Exception:
+        # If all chunks were checkpointed but the engine failed before export,
+        # there is nothing useful left to resume; avoid a permanent no-op run.
+        if len(completed_records) >= total_chunks:
+            persist_checkpoint(None)
+        raise
     finally:
         cleanup_chunks(chunks)
+
+    if checkpoint_error is not None:
+        raise RuntimeError(
+            f"Transcription completed a chunk but its resume checkpoint could not "
+            f"be saved: {checkpoint_error}"
+        ) from checkpoint_error
+
+    if not isinstance(result, dict):
+        raise TypeError("Transcription engine returned an invalid result object.")
+
+    engine_segments = result.get("segments")
+    if not engine_segments:
+        errors = result.get("errors", [])
+        if errors:
+            first_error = errors[0]
+            if isinstance(first_error, dict):
+                detail = first_error.get("error", "Unknown transcription error")
+            else:
+                detail = str(first_error)
+            raise RuntimeError(
+                f"No subtitle segments were generated. "
+                f"{len(errors)} chunk(s) failed. First error: {detail}"
+            )
+        raise RuntimeError("The transcription engine returned no subtitle segments.")
+
+    errors = result.get("errors")
+    has_chunk_errors = isinstance(errors, list) and bool(errors)
+    if has_chunk_errors or len(completed_records) < total_chunks:
+        result["resume_checkpoint"] = dict(checkpoint_state)
+        result["resume_checkpoint"]["completed_chunks"] = [
+            completed_records[index] for index in sorted(completed_records)
+        ]
+        result["completed_chunk_count"] = len(completed_records)
+        result["total_chunks"] = total_chunks
+        persist_checkpoint(result["resume_checkpoint"])
+    else:
+        result["resume_checkpoint"] = None
+        result["completed_chunk_count"] = total_chunks
+        result["total_chunks"] = total_chunks
+        persist_checkpoint(None)
 
     if not isinstance(result, dict):
         raise TypeError("Transcription engine returned an invalid result object.")
