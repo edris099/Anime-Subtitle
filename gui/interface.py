@@ -1995,22 +1995,26 @@ class MainWindow(ctk.CTk):
         audio_stream_index = self._audio_track_choices.get(
             self._audio_track_var.get()
         )
-        try:
-            cloud_retry_count = int(self._cloud_retry_var.get())
-            cloud_connect_timeout = float(self._cloud_connect_timeout_var.get())
-            cloud_read_timeout = float(self._cloud_read_timeout_var.get())
-            if not 0 <= cloud_retry_count <= 10:
-                raise ValueError("Cloud retries must be between 0 and 10.")
-            if (
-                not math.isfinite(cloud_connect_timeout)
-                or not math.isfinite(cloud_read_timeout)
-                or cloud_connect_timeout <= 0
-                or cloud_read_timeout <= 0
-            ):
-                raise ValueError("Cloud timeouts must be positive finite numbers.")
-        except (ValueError, OverflowError) as exc:
-            messagebox.showerror("Invalid Cloudflare settings", str(exc), parent=self)
-            return None
+        cloud_retry_count = CLOUDFLARE_RETRY_COUNT
+        cloud_connect_timeout = CLOUDFLARE_CONNECT_TIMEOUT_SECONDS
+        cloud_read_timeout = CLOUDFLARE_READ_TIMEOUT_SECONDS
+        if engine == "cloudflare":
+            try:
+                cloud_retry_count = int(self._cloud_retry_var.get())
+                cloud_connect_timeout = float(self._cloud_connect_timeout_var.get())
+                cloud_read_timeout = float(self._cloud_read_timeout_var.get())
+                if not 0 <= cloud_retry_count <= 10:
+                    raise ValueError("Cloud retries must be between 0 and 10.")
+                if (
+                    not math.isfinite(cloud_connect_timeout)
+                    or not math.isfinite(cloud_read_timeout)
+                    or cloud_connect_timeout <= 0
+                    or cloud_read_timeout <= 0
+                ):
+                    raise ValueError("Cloud timeouts must be positive finite numbers.")
+            except (ValueError, OverflowError) as exc:
+                messagebox.showerror("Invalid Cloudflare settings", str(exc), parent=self)
+                return None
 
         return WorkerConfig(
             video_path=video,
