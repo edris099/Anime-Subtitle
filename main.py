@@ -509,7 +509,6 @@ def process_video(
         result["resume_checkpoint"] = None
         result["completed_chunk_count"] = total_chunks
         result["total_chunks"] = total_chunks
-        persist_checkpoint(None)
 
     raw_segments = result.get("raw_segments")
     if not isinstance(raw_segments, list):
@@ -536,6 +535,11 @@ def process_video(
                 raise RuntimeError(
                     f"{output_format.upper()} export did not create a non-empty file."
                 )
+
+    # Keep a complete checkpoint until every requested export is safely written.
+    # An export failure can then be retried without repeating model inference.
+    if result.get("resume_checkpoint") is None:
+        persist_checkpoint(None)
 
     primary_format = "srt" if "srt" in selected_formats else selected_formats[0]
     output_path = output_paths[primary_format]
