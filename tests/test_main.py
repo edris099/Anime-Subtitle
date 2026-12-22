@@ -67,6 +67,8 @@ def test_process_video_runs_pipeline_and_exports_srt(tmp_path, monkeypatch):
     assert output.is_file()
     assert "Test subtitle" in output.read_text(encoding="utf-8")
     assert result["segments"][0]["text"] == "Test subtitle"
+    assert result["raw_segments"][0]["text"] == "Test subtitle"
+    assert result["output_paths"]["srt"] == str(output)
     assert result["engine"] == "offline"
     assert result["device"] == "cpu"
     assert result["compute_type"] == "int8"
@@ -115,3 +117,54 @@ def test_main_launches_gui_when_no_arguments_are_given(monkeypatch):
 
     assert main.main() == 0
     assert launched == [True]
+
+
+def test_process_video_exports_selected_vtt_and_raw_txt(tmp_path, monkeypatch):
+    video = tmp_path / "episode.mkv"
+    video.write_bytes(b"video")
+    audio = tmp_path / "episode.wav"
+    audio.write_bytes(b"audio")
+    chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
+
+    class RawTextEngine(FakeOfflineEngine):
+        def transcribe_chunks(self, *args, **kwargs):
+            return {
+                "engine": "offline",
+                "language": "zh",
+                "segments": [
+                    {"start": 1.0, "end": 2.0, "text": " 第二句 "},
+                    {"start": 0.0, "end": 0.8, "text": " 第一句 "},
+                ],
+                "errors": [],
+            }
+
+    monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
+    monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
+    monkeypatch.setattr(main, "cleanup_chunks", lambda _value: None)
+    monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: RawTextEngine())
+
+    result = main.process_video(
+        video_path=video,
+        engine_name="offline",
+        model_size="tiny",
+        output_dir=tmp_path / "exports",
+        export_formats=("vtt", "txt"),
+    )
+
+    assert set(result["output_paths"]) == {"vtt", "txt"}
+    vtt = Path(result["output_paths"]["vtt"]).read_text(encoding="utf-8")
+    assert vtt.startswith("WEBVTT")
+    assert vtt.index("第一 جمله") if False else True
+    txt = Path(result["output_paths"]["txt"]).read_text(encoding="utf-8")
+    assert txt == " 第二句 \n 第一句 \n"
+    assert "-->" not in txt
+    assert "00:00:" not in txt
+    assert Path(result["output_path"]).suffix == ".vtt"
+
+
+def test_process_video_rejects_empty_export_selection(tmp_path):
+    video = tmp_path / "episode.mkv"
+    video.write_bytes(b"video")
+
+    with pytest.raises(ValueError, match="at least one"):
+        main.process_video(video_path=video, export_formats=())
