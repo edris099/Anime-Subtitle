@@ -82,8 +82,11 @@ from gui.worker import (
     WorkerConfig,
 )
 from utils.hardware import (
+    assess_model_compatibility,
     get_device_capabilities,
+    get_model_profile,
     get_model_resource_warning,
+    recommend_installed_model,
     validate_device_selection,
 )
 from utils.logger import get_logger, get_recent_logs, setup_logging
@@ -1866,79 +1869,130 @@ class MainWindow(ctk.CTk):
     # ------------------------------------------------------------------ #
 
     def _show_model_inventory(self) -> None:
-        """Show installed model health and disk usage without modifying the cache."""
+        """Show model inventory, resource estimates, compatibility, and recommendation."""
         if self._engine_var.get() != "offline":
             return
         try:
             inventory = list_cached_models()
+            recommendation, _assessments = recommend_installed_model(
+                inventory, self._device_var.get(), self._compute_type_var.get()
+            )
         except Exception as exc:
             messagebox.showerror("Model inventory error", str(exc), parent=self)
             return
 
         dialog = ctk.CTkToplevel(self)
-        dialog.title("Offline model inventory")
-        dialog.geometry("700x390")
-        dialog.minsize(560, 300)
+        dialog.title("Offline model inventory and comparison")
+        dialog.geometry("900x560")
+        dialog.minsize(720, 420)
         dialog.transient(self)
         dialog.grab_set()
         ctk.CTkLabel(
             dialog,
-            text="Installed Faster-Whisper models",
+            text="Faster-Whisper model comparison",
             font=FONT_SUBTITLE,
             text_color=color("text"),
-        ).pack(anchor="w", padx=PAD_LG, pady=(PAD_LG, PAD_SM))
+        ).pack(anchor="w", padx=PAD_LG, pady=(PAD_LG, PAD_XS))
+
+        recommendation_text = (
+            f"Recommended for {self._device_var.get().upper()} / "
+            f"{self._compute_type_var.get()}: {recommendation}. "
+            "Recommendation considers installed, healthy models and detected resources."
+            if recommendation
+            else (
+                "No installed model could be confirmed compatible with the selected "
+                "device and compute type. Check hardware/runtime status or verify "
+                "resources manually."
+            )
+        )
+        ctk.CTkLabel(
+            dialog,
+            text=recommendation_text,
+            font=FONT_SMALL,
+            text_color=color("success") if recommendation else color("warning"),
+            wraplength=840,
+            justify="left",
+        ).pack(anchor="w", padx=PAD_LG, pady=(0, PAD_SM))
+
+        headers = ctk.CTkFrame(dialog, fg_color="transparent")
+        headers.pack(fill="x", padx=PAD_MD, pady=(0, PAD_XS))
+        for label, width in (
+            ("Model / status", 170),
+            ("Quality*", 90),
+            ("Speed*", 90),
+            ("Download*", 90),
+            ("RAM*", 75),
+            ("Compatibility", 240),
+        ):
+            ctk.CTkLabel(
+                headers, text=label, width=width, font=FONT_SMALL,
+                text_color=color("muted"), anchor="w",
+            ).pack(side="left", padx=PAD_XS)
+
         scroll = ctk.CTkScrollableFrame(dialog, fg_color="transparent")
-        scroll.pack(fill="both", expand=True, padx=PAD_MD, pady=(0, PAD_MD))
+        scroll.pack(fill="both", expand=True, padx=PAD_MD, pady=(0, PAD_SM))
 
         for item in inventory:
             model_size = str(item["model_size"])
+            profile = get_model_profile(model_size)
             installed = bool(item["installed"])
             healthy = bool(item["healthy"])
-            size_bytes = int(item["size_bytes"])
-            size_label = (
-                f"{size_bytes / (1024 ** 3):.2f} GB"
-                if size_bytes >= 1024 ** 3
-                else f"{size_bytes / (1024 ** 2):.1f} MB"
-            )
             if not installed:
                 status = "Not installed"
-                detail = "No local cache entry; no download was attempted."
-            elif healthy:
-                status = "Installed · healthy"
-                warning = get_model_resource_warning(model_size, self._device_var.get())
-                try:
-                    validate_device_selection(
-                        self._device_var.get(), self._compute_type_var.get()
-                    )
-                    hardware = warning or "No device/compute warning detected."
-                except RuntimeError as exc:
-                    hardware = str(exc)
-                detail = f"{size_label} · {hardware}"
+                compatibility = "Not evaluated: model is not installed."
+                status_color = color("muted")
+            elif not healthy:
+                status = "Needs repair"
+                compatibility = str(item.get("error") or "Model validation failed.")
+                status_color = color("warning")
             else:
-                status = "Installed · needs repair"
-                detail = str(item.get("error") or "Model validation failed.")
+                status = "Installed · healthy"
+                assessment = assess_model_compatibility(
+                    model_size, self._device_var.get()
+                )
+                compatibility = str(assessment["reason"])
+                status_color = (
+                    color("success") if assessment["status"] == "compatible"
+                    else color("warning")
+                )
+                if model_size == recommendation:
+                    status += " · Recommended"
+
             row = ctk.CTkFrame(scroll, fg_color=color("panel"))
             row.pack(fill="x", padx=PAD_XS, pady=PAD_XS)
-            ctk.CTkLabel(
-                row, text=model_size, width=100, font=FONT_BODY,
-                text_color=color("text"), anchor="w",
-            ).pack(side="left", padx=PAD_SM, pady=PAD_SM)
-            ctk.CTkLabel(
-                row, text=status, width=150, font=FONT_SMALL,
-                text_color=color("success") if installed and healthy else color("warning"),
-                anchor="w",
-            ).pack(side="left", padx=PAD_SM, pady=PAD_SM)
-            ctk.CTkLabel(
-                row, text=detail, font=FONT_SMALL, text_color=color("muted"),
-                anchor="w", justify="left", wraplength=360,
-            ).pack(side="left", fill="x", expand=True, padx=PAD_SM, pady=PAD_SM)
+            values = (
+                (f"{model_size}\n{status}", 170),
+                (str(profile["quality"]), 90),
+                (str(profile["speed"]), 90),
+                (f"~{profile['download_mb']} MB", 90),
+                (f"~{profile['ram_gb']} GB", 75),
+                (compatibility, 240),
+            )
+            for index, (value, width) in enumerate(values):
+                ctk.CTkLabel(
+                    row,
+                    text=value,
+                    width=width,
+                    font=FONT_SMALL,
+                    text_color=(status_color if index in {0, 5} else color("text")),
+                    anchor="w",
+                    justify="left",
+                    wraplength=width - 8,
+                ).pack(side="left", padx=PAD_XS, pady=PAD_SM)
 
         ctk.CTkLabel(
             dialog,
-            text="This inventory is read-only. Repair, re-download, and removal require separate confirmed actions.",
+            text=(
+                "* Quality, speed, download size, RAM and GPU memory figures are "
+                "approximate planning estimates, not measured guarantees. "
+                "CUDA compatibility also requires detectable/adequate VRAM. "
+                "This view is read-only: it does not download, repair, delete, "
+                "or change the selected model."
+            ),
             font=FONT_SMALL,
             text_color=color("muted"),
-            wraplength=640,
+            wraplength=840,
+            justify="left",
         ).pack(anchor="w", padx=PAD_LG, pady=(0, PAD_LG))
 
     def _test_cloudflare_connection(self) -> None:
