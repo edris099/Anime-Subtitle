@@ -741,7 +741,7 @@ class MainWindow(ctk.CTk):
 
 
 def run_gui() -> None:
-    """Entry point used by ``main.py`` when launched with ``--gui``."""
+    """Entry point used by the Windows application launcher."""
     setup_logging()
 
     problems = validate_config()
