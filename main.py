@@ -1,8 +1,7 @@
-"""Application entry point and transcription orchestrator for AnimeSubtitle.
+"""Windows desktop entry point and video transcription orchestrator.
 
-Coordinates video audio extraction, the selected transcription engine, and
-SRT export. Running this module without a video path launches the desktop GUI;
-passing a video path (or using ``--cli``) runs the command-line workflow.
+Coordinates audio extraction, the selected transcription engine, and subtitle
+export. Running this module launches the graphical application.
 """
 
 from __future__ import annotations
