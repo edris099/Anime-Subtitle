@@ -186,6 +186,7 @@ class MainWindow(ctk.CTk):
         self._language_var = ctk.StringVar(value="auto")
         self._chunk_var = ctk.StringVar(value=f"{DEFAULT_CHUNK_LENGTH_SECONDS:g}")
         self._overlap_var = ctk.StringVar(value=f"{DEFAULT_OVERLAP_SECONDS:g}")
+        self._prompt_var = ctk.StringVar(value="")
         self._format_var = ctk.StringVar(value="srt")
         self._status_var = ctk.StringVar(value="Ready.")
         self._progress_stage_var = ctk.StringVar(value="")
@@ -407,6 +408,15 @@ class MainWindow(ctk.CTk):
             row=6, column=1, sticky="ew", pady=(0, PAD_MD)
         )
 
+        ctk.CTkLabel(parent, text="Initial prompt", font=FONT_SMALL,
+                     text_color=color("muted")).grid(
+            row=7, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_MD)
+        )
+        self._prompt_entry = ctk.CTkEntry(parent, textvariable=self._prompt_var, font=FONT_BODY)
+        self._prompt_entry.grid(
+            row=7, column=1, columnspan=3, sticky="ew", pady=(0, PAD_MD)
+        )
+
     # ------------------------------------------------------------------ #
     # Settings helpers
     # ------------------------------------------------------------------ #
@@ -420,6 +430,7 @@ class MainWindow(ctk.CTk):
         self._language_menu.configure(state=state)
         self._device_menu.configure(state=state)
         self._compute_menu.configure(state=state)
+        self._prompt_entry.configure(state=state)
 
         if not offline and self._language_var.get() != "auto":
             self._language_var.set("auto")
@@ -575,6 +586,7 @@ class MainWindow(ctk.CTk):
             overlap=overlap,
             output_dir=self._output_dir_var.get().strip() or None,
             output_format=self._format_var.get(),
+            initial_prompt=(self._prompt_var.get().strip() or None) if engine == "offline" else None,
         )
 
     def _on_start(self) -> None:
