@@ -1,13 +1,9 @@
 """Offline speech-to-text engine powered by Faster-Whisper.
 
-Suspicious transcription text is kept (never deleted). Quality metrics are
-tracked at their actual decoding-window scope, while text heuristics and
-chunk-boundary comparisons are evaluated separately.
-
-Designed for CPU-only, 8 GB RAM machines: the model is loaded once, run with
-a single worker, and freed by the caller through ``unload_model``/``gc``.
-Faster-Whisper is imported lazily so users who only need the Cloudflare
-engine do not pay the import cost.
+Device and compute type are explicitly selected by the user. The model is
+loaded once, with a single worker, and freed by the caller through
+``unload_model``/``gc``. Faster-Whisper is imported lazily so users who
+only need the Cloudflare engine do not pay the import cost.
 """
 
 from __future__ import annotations
@@ -20,13 +16,12 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from engines.base import TranscriptionEngine
-from core.models import Segment, TranscriptionResult
-from core.exceptions import OperationCancelledError, TranscriptionError
-
 from config import DEFAULT_LANGUAGE, DEFAULT_MODEL, SUPPORTED_LANGUAGES
-from utils.logger import get_logger
+from core.exceptions import OperationCancelledError, TranscriptionError
+from core.models import Segment, TranscriptionResult
+from engines.base import TranscriptionEngine
 from utils.hardware import validate_device_selection
+from utils.logger import get_logger
 
 _logger = get_logger("engines.offline")
 
