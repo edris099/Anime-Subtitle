@@ -6,8 +6,8 @@ AnimeSubtitle separates orchestration, transcription engines, audio processing, 
 
 ```mermaid
 flowchart TD
-    A[Video file] --> B[FFmpeg audio extraction]
-    B --> C[FFprobe duration inspection]
+    A[Video or audio file] --> B[FFprobe media and stream inspection]
+    B --> C[Selected audio stream to FFmpeg WAV extraction]
     C --> D[Overlapping WAV chunks]
     D --> E{Selected engine}
     E --> F[Offline Faster-Whisper]
@@ -16,8 +16,13 @@ flowchart TD
     G --> I[Timed segment conversion]
     H --> J[Overlap reconciliation]
     I --> J
-    J --> K[SRT export]
-    K --> L[Output folder]
+    J --> K{Selected export formats}
+    K --> L[SRT]
+    K --> M[WebVTT]
+    K --> N[Plain UTF-8 TXT from raw transcript]
+    L --> O[Output folder]
+    M --> O
+    N --> O
 ```
 
 ## Main components
@@ -31,7 +36,8 @@ flowchart TD
 | `engines/base.py` | Shared engine interface. |
 | `engines/offline.py` | Faster-Whisper lifecycle, decoding, language handling, diagnostics, and overlap reconciliation. |
 | `engines/cloudflare.py` | Cloudflare HTTP requests, retry handling, response parsing, and chunk reports. |
-| `utils/audio.py` | FFmpeg/FFprobe execution, extraction, chunking, cancellation, and cleanup. |
+| `utils/audio.py` | FFmpeg execution, selected-stream audio extraction, chunking, cancellation, and cleanup. |
+| `utils/media.py` | FFprobe container, duration, video-stream, and audio-stream inspection. |
 | `utils/hardware.py` | Windows hardware capability checks and validation of the selected CPU/CUDA compute type. |
 | `utils/security.py` | OS keyring credential storage and environment fallback. |
 | `subtitle/srt.py` | SRT timestamp formatting, validation, and export. |
@@ -44,6 +50,8 @@ flowchart TD
 ## Runtime behavior
 
 - FFmpeg and FFprobe are invoked as subprocesses.
+- FFprobe reports media metadata and global stream indexes; the selected audio stream is passed to FFmpeg through an explicit map.
+- Direct audio input and video audio extraction both normalize to mono 16 kHz PCM WAV before chunking.
 - Long audio is processed in overlapping chunks.
 - GUI transcription runs in a worker thread.
 - Progress and result events return to the GUI thread through a queue.
