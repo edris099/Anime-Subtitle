@@ -1,8 +1,8 @@
 """Application entry point and transcription orchestrator for AnimeSubtitle.
 
 Coordinates video audio extraction, the selected transcription engine, and
-SRT export. The GUI calls ``process_video`` directly; running this module
-starts a command-line workflow.
+SRT export. Running this module without a video path launches the desktop GUI;
+passing a video path (or using ``--cli``) runs the command-line workflow.
 """
 
 from __future__ import annotations
@@ -385,10 +385,16 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Transcribe a video and export subtitles as an SRT file."
     )
     parser.add_argument("video", nargs="?", help="Path to the source video file.")
-    parser.add_argument(
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
         "--gui",
         action="store_true",
-        help="Launch the graphical user interface.",
+        help="Launch the graphical user interface (the default when no video is given).",
+    )
+    mode_group.add_argument(
+        "--cli",
+        action="store_true",
+        help="Use the command-line workflow; prompt for a video path when omitted.",
     )
     parser.add_argument(
         "--engine",
@@ -523,7 +529,10 @@ def main(argv: list[str] | None = None) -> int:
     _check_config_or_warn()
 
     try:
-        if args.gui:
+        # Desktop-first behavior: a plain ``python main.py`` opens the GUI.
+        # Keep the CLI available for scripted runs with a video path and for
+        # interactive terminal use through the explicit ``--cli`` option.
+        if args.gui or (not args.cli and not args.video):
             from gui.interface import run_gui
 
             run_gui()
