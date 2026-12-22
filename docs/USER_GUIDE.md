@@ -17,7 +17,8 @@ Video and audio files use the same chunked transcription pipeline. Audio-only fi
 | Project | Create, open, or select a recent local project before processing. |
 | New project | Create an independent project folder and metadata file. |
 | Open / Recent | Open an existing project or select from recent local projects. |
-| Project ZIP | Export the current project's data; including source media is optional. |\n| Temp files | Review retained audio intermediates and chunks for the active project; delete the listed files only after explicit confirmation. Unavailable while a processing task is running. |
+| Project ZIP | Export the current project's data; including source media is optional. |
+| Temp files | Review retained audio intermediates and chunks for the active project; delete the listed files only after explicit confirmation. Unavailable while a processing task is running. |
 | Media file | Select a video or an MP3, WAV, or FLAC audio file. |
 | Audio track | Choose one of the detected audio streams. The default is the first detected audio track. |
 | Media details | Review duration, container format, video dimensions, and the number of audio and subtitle tracks. |
