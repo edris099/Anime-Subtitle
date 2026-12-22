@@ -1,13 +1,32 @@
-"""Media inspection helpers built on FFprobe."""
+"""Media inspection and embedded subtitle extraction helpers powered by FFmpeg."""
 
 from __future__ import annotations
 
 import json
 import math
+import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
-from utils.audio import FFPROBE_TIMEOUT_SECONDS, _require_binary, _run_cancellable
+from config import OUTPUT_DIR
+from utils.audio import (
+    FFPROBE_TIMEOUT_SECONDS,
+    FFMPEG_TIMEOUT_SECONDS,
+    _require_binary,
+    _run_cancellable,
+)
+
+# Text-based streams can be exported as editable subtitle files. Bitmap
+# subtitles (PGS/VobSub/DVB) are reported but require OCR for text conversion.
+_TEXT_SUBTITLE_CODECS = {
+    "subrip": ("srt", "copy"),
+    "ass": ("ass", "copy"),
+    "ssa": ("ass", "copy"),
+    "webvtt": ("vtt", "copy"),
+    "mov_text": ("srt", "srt"),
+    "text": ("srt", "srt"),
+}
 
 
 def _parse_rate(value: object) -> float | None:
@@ -89,6 +108,7 @@ def probe_media(media_path: str | Path) -> dict[str, Any]:
 
     video_streams: list[dict[str, Any]] = []
     audio_streams: list[dict[str, Any]] = []
+    subtitle_streams: list[dict[str, Any]] = []
 
     for stream in raw_streams:
         if not isinstance(stream, dict):
@@ -118,6 +138,16 @@ def probe_media(media_path: str | Path) -> dict[str, Any]:
                 "channels": _optional_int(stream.get("channels")),
                 "channel_layout": str(stream.get("channel_layout") or ""),
             })
+        elif stream.get("codec_type") == "subtitle":
+            export_info = _TEXT_SUBTITLE_CODECS.get(codec)
+            subtitle_streams.append({
+                "index": index,
+                "codec": codec,
+                "language": str(tags.get("language") or ""),
+                "title": str(tags.get("title") or ""),
+                "extractable": export_info is not None,
+                "output_format": export_info[0] if export_info else None,
+            })
 
     return {
         "path": str(path),
@@ -126,4 +156,102 @@ def probe_media(media_path: str | Path) -> dict[str, Any]:
         "format_name": str(raw_format.get("format_name") or "unknown"),
         "video_streams": video_streams,
         "audio_streams": audio_streams,
+        "subtitle_streams": subtitle_streams,
     }
+
+
+
+def extract_subtitle_track(
+    media_path: str | Path,
+    subtitle_stream_index: int,
+    output_dir: str | Path | None = None,
+) -> Path:
+    """Extract one embedded text subtitle stream without modifying the source.
+
+    Text codecs are copied when possible. MOV_TEXT is converted to SubRip.
+    Image-based subtitle codecs are not converted to text and raise a clear
+    error instead of producing a misleading or empty file.
+    """
+    if isinstance(subtitle_stream_index, bool) or not isinstance(subtitle_stream_index, int):
+        raise TypeError("subtitle_stream_index must be an integer.")
+    if subtitle_stream_index < 0:
+        raise ValueError("subtitle_stream_index cannot be negative.")
+
+    path = Path(media_path).expanduser().resolve()
+    info = probe_media(path)
+    stream = next(
+        (
+            item for item in info["subtitle_streams"]
+            if item["index"] == subtitle_stream_index
+        ),
+        None,
+    )
+    if stream is None:
+        raise ValueError(
+            f"Subtitle stream {subtitle_stream_index} was not found in {path.name}."
+        )
+
+    codec = stream["codec"]
+    export_info = _TEXT_SUBTITLE_CODECS.get(codec)
+    if export_info is None:
+        raise ValueError(
+            f"Subtitle stream {subtitle_stream_index} uses image codec '{codec}'. "
+            "It cannot be exported as editable text without OCR."
+        )
+
+    extension, subtitle_codec = export_info
+    directory = Path(output_dir) if output_dir is not None else OUTPUT_DIR
+    directory = directory.expanduser().resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+
+    base = f"{path.stem}_subtitle_stream{subtitle_stream_index}"
+    destination = directory / f"{base}.{extension}"
+    suffix = 2
+    while destination.exists():
+        destination = directory / f"{base}_{suffix}.{extension}"
+        suffix += 1
+
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=".animesubtitle_subtitle_",
+        suffix=f".{extension}",
+        dir=directory,
+    )
+    os.close(fd)
+    temporary = Path(temporary_name)
+
+    command = [
+        _require_binary("ffmpeg"),
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel", "error",
+        "-y",
+        "-i", str(path),
+        "-map", f"0:{subtitle_stream_index}",
+        "-c:s", subtitle_codec,
+        str(temporary),
+    ]
+
+    try:
+        returncode, _, stderr = _run_cancellable(
+            command,
+            label="FFmpeg (subtitle extraction)",
+            timeout=FFMPEG_TIMEOUT_SECONDS,
+            cleanup=lambda: temporary.unlink(missing_ok=True),
+        )
+        if returncode != 0:
+            raise RuntimeError(
+                f"FFmpeg could not extract subtitle stream {subtitle_stream_index}: "
+                f"{stderr.strip() or 'no diagnostic output'}"
+            )
+        if not temporary.is_file() or temporary.stat().st_size == 0:
+            raise RuntimeError("FFmpeg produced an empty subtitle file.")
+
+        try:
+            os.link(temporary, destination)
+        except FileExistsError:
+            raise FileExistsError(
+                f"Subtitle output already exists: {destination}"
+            ) from None
+        return destination
+    finally:
+        temporary.unlink(missing_ok=True)
