@@ -8,11 +8,10 @@ The engine consumes pre-split audio chunks (produced by
 ``utils.audio.split_audio``) so the calling layer controls chunk length and
 overlap uniformly for every engine.
 
-Transient failures (timeouts, connection errors, HTTP 5xx) are retried a
-small number of times with exponential backoff. Sleep during retries is
-cancellable so the GUI's Cancel button works promptly even while waiting.
-HTTP 429 (rate limit) and 4xx errors propagate immediately so the caller can
-stop the whole job.
+Transient failures (timeouts, connection errors, HTTP 5xx) are retried
+using the configured retry count (five retries by default) and exponential
+backoff. Sleep during retries is cancellable. HTTP 429 and non-transient 4xx
+errors propagate immediately.
 """
 
 from __future__ import annotations
@@ -53,7 +52,6 @@ MIN_OVERLAP_RATIO = 0.50
 WORD_TIMING_COVERAGE_ADVANTAGE = 1.10
 HIGH_TIME_OVERLAP_RATIO = 0.85
 
-TRANSIENT_RETRY_DELAYS: tuple[float, ...] = (2.0, 5.0)
 TRANSIENT_HTTP_STATUSES = frozenset({500, 502, 503, 504})
 RETRY_SLEEP_POLL_SECONDS = 0.5
 
@@ -426,7 +424,11 @@ class CloudflareEngine(TranscriptionEngine):
         ):
             raise ValueError("timeout values must be finite and positive.")
 
-        if isinstance(retry_count, bool) or not isinstance(retry_count, int) or not 0 <= retry_count <= 10:
+        if (
+            isinstance(retry_count, bool)
+            or not isinstance(retry_count, int)
+            or not 0 <= retry_count <= 10
+        ):
             raise ValueError("retry_count must be an integer between 0 and 10.")
 
         self.last_report: dict[str, Any] | None = None
