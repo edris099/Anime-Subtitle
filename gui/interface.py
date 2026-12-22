@@ -19,10 +19,11 @@ The interface never blocks on I/O: all transcription work happens on
 from __future__ import annotations
 
 import math
+import tkinter as tk
 from datetime import datetime, timezone
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog
-from typing import Any
+from typing import Any, Callable
 
 import customtkinter as ctk
 
@@ -71,6 +72,7 @@ from utils.logger import get_logger, get_recent_logs, setup_logging
 from utils.media import extract_subtitle_track, probe_media
 from subtitle.alignment import offset_segments
 from subtitle.importers import load_subtitle
+from subtitle.editor import apply_segment_text_edits, apply_segment_texts
 from subtitle.srt import save_srt
 from subtitle.vtt import save_vtt
 from utils.security import (
@@ -173,6 +175,234 @@ class CredentialsDialog(ctk.CTkToplevel):
             messagebox.showerror("Error", str(exc), parent=self)
             return
         self._refresh_status()
+
+
+class SubtitleEditorDialog(ctk.CTkToplevel):
+    """Cue-by-cue text editor that never changes subtitle timing."""
+
+    def __init__(
+        self,
+        parent: ctk.CTk,
+        segments: list[dict[str, Any]],
+        on_save: Callable[[list[dict[str, Any]], bool], None],
+    ) -> None:
+        super().__init__(parent)
+        self.title("Edit / translate subtitle cues")
+        self.geometry("980x680")
+        self.minsize(760, 520)
+        self.transient(parent)
+        self.grab_set()
+
+        self._segments = apply_segment_text_edits(segments, {})
+        self._on_save = on_save
+        self._index = 0
+        self._translation_var = ctk.BooleanVar(value=False)
+
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(1, weight=1)
+
+        ctk.CTkLabel(
+            self,
+            text="Edit or translate each cue. Original text and timestamps are preserved.",
+            font=FONT_BODY,
+            text_color=color("muted"),
+            wraplength=900,
+        ).grid(row=0, column=0, columnspan=2, sticky="w", padx=PAD_LG, pady=PAD_MD)
+
+        list_frame = ctk.CTkFrame(self, fg_color=color("panel"), corner_radius=RADIUS_MD)
+        list_frame.grid(row=1, column=0, sticky="nsew", padx=(PAD_LG, PAD_SM), pady=(0, PAD_MD))
+        list_frame.grid_rowconfigure(0, weight=1)
+        list_frame.grid_columnconfigure(0, weight=1)
+
+        self._cue_list = tk.Listbox(
+            list_frame,
+            width=34,
+            activestyle="dotbox",
+            exportselection=False,
+            relief="flat",
+            borderwidth=0,
+            highlightthickness=0,
+            background=color("panel"),
+            foreground=color("text"),
+            selectbackground=color("accent"),
+            selectforeground="#ffffff",
+            font=FONT_MONO,
+        )
+        self._cue_list.grid(row=0, column=0, sticky="nsew", padx=PAD_XS, pady=PAD_XS)
+        list_scroll = tk.Scrollbar(list_frame, orient="vertical", command=self._cue_list.yview)
+        list_scroll.grid(row=0, column=1, sticky="ns", pady=PAD_XS)
+        self._cue_list.configure(yscrollcommand=list_scroll.set)
+
+        for index, segment in enumerate(self._segments, start=1):
+            self._cue_list.insert(
+                "end",
+                f"{index:04d}  {self._format_time(segment['start'])}",
+            )
+        self._cue_list.bind("<<ListboxSelect>>", self._on_list_select)
+
+        editor = ctk.CTkFrame(self, fg_color="transparent")
+        editor.grid(row=1, column=1, sticky="nsew", padx=(PAD_SM, PAD_LG), pady=(0, PAD_MD))
+        editor.grid_columnconfigure(0, weight=1)
+        editor.grid_rowconfigure(2, weight=1)
+        editor.grid_rowconfigure(4, weight=2)
+
+        self._cue_heading = ctk.CTkLabel(
+            editor, text="", font=FONT_SUBTITLE, text_color=color("text")
+        )
+        self._cue_heading.grid(row=0, column=0, sticky="w", pady=(0, PAD_SM))
+
+        ctk.CTkLabel(
+            editor, text="Original transcript", font=FONT_SMALL,
+            text_color=color("muted"),
+        ).grid(row=1, column=0, sticky="w")
+
+        self._original_box = ctk.CTkTextbox(
+            editor, height=140, font=FONT_BODY, wrap="word",
+        )
+        self._original_box.grid(row=2, column=0, sticky="nsew", pady=(PAD_XS, PAD_MD))
+        self._original_box.configure(state="disabled")
+
+        ctk.CTkLabel(
+            editor, text="Edited / translated text", font=FONT_SMALL,
+            text_color=color("muted"),
+        ).grid(row=3, column=0, sticky="w")
+
+        self._edited_box = ctk.CTkTextbox(
+            editor, font=FONT_BODY, wrap="word",
+        )
+        self._edited_box.grid(row=4, column=0, sticky="nsew", pady=(PAD_XS, PAD_SM))
+
+        self._translation_check = ctk.CTkCheckBox(
+            editor,
+            text="Save this cue set as a translation (separate from the original)",
+            variable=self._translation_var,
+            font=FONT_SMALL,
+        )
+        self._translation_check.grid(row=5, column=0, sticky="w", pady=(PAD_XS, 0))
+
+        footer = ctk.CTkFrame(self, fg_color="transparent")
+        footer.grid(row=2, column=0, columnspan=2, sticky="ew", padx=PAD_LG, pady=(0, PAD_LG))
+        footer.grid_columnconfigure(0, weight=1)
+
+        self._counter_label = ctk.CTkLabel(
+            footer, text="", font=FONT_SMALL, text_color=color("muted")
+        )
+        self._counter_label.grid(row=0, column=0, sticky="w")
+
+        navigation = ctk.CTkFrame(footer, fg_color="transparent")
+        navigation.grid(row=0, column=1, sticky="e")
+        ctk.CTkButton(
+            navigation, text="Previous", width=90,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._previous,
+        ).pack(side="left", padx=(0, PAD_XS))
+        ctk.CTkButton(
+            navigation, text="Next", width=90,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._next,
+        ).pack(side="left", padx=PAD_XS)
+        ctk.CTkButton(
+            navigation, text="Cancel", width=90,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self.destroy,
+        ).pack(side="left", padx=PAD_XS)
+        ctk.CTkButton(
+            navigation, text="Save changes", width=130,
+            command=self._save,
+        ).pack(side="left", padx=(PAD_XS, 0))
+
+        if self._segments:
+            self._load_index(0)
+
+    @staticmethod
+    def _format_time(value: float) -> str:
+        milliseconds = round(float(value) * 1000)
+        hours, remainder = divmod(milliseconds, 3_600_000)
+        minutes, remainder = divmod(remainder, 60_000)
+        seconds, millis = divmod(remainder, 1000)
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{millis:03d}"
+
+    def _store_current(self) -> bool:
+        if not self._segments:
+            return False
+        edited = self._edited_box.get("1.0", "end-1c")
+        try:
+            self._segments = apply_segment_text_edits(
+                self._segments, {self._index: edited}
+            )
+        except (TypeError, ValueError, IndexError) as exc:
+            messagebox.showerror("Invalid cue text", str(exc), parent=self)
+            return False
+        return True
+
+    def _load_index(self, index: int) -> None:
+        if not self._segments:
+            return
+        self._index = max(0, min(index, len(self._segments) - 1))
+        segment = self._segments[self._index]
+        self._cue_heading.configure(
+            text=(
+                f"Cue {self._index + 1} of {len(self._segments)}  ·  "
+                f"{self._format_time(segment['start'])} → "
+                f"{self._format_time(segment['end'])}"
+            )
+        )
+        self._original_box.configure(state="normal")
+        self._original_box.delete("1.0", "end")
+        source = getattr(self, "_source_segments", None)
+        original_text = (
+            source[self._index].get("text", "")
+            if source and self._index < len(source)
+            else segment.get("text", "")
+        )
+        self._original_box.insert("1.0", original_text)
+        self._original_box.configure(state="disabled")
+        self._edited_box.delete("1.0", "end")
+        self._edited_box.insert("1.0", segment.get("text", ""))
+        self._cue_list.selection_clear(0, "end")
+        self._cue_list.selection_set(self._index)
+        self._cue_list.activate(self._index)
+        self._cue_list.see(self._index)
+        self._counter_label.configure(
+            text=f"{self._index + 1} / {len(self._segments)} cues"
+        )
+
+    def set_source_segments(self, segments: list[dict[str, Any]]) -> None:
+        self._source_segments = [dict(item) for item in segments]
+
+    def _on_list_select(self, _event=None) -> None:
+        selection = self._cue_list.curselection()
+        if not selection:
+            return
+        target = int(selection[0])
+        if target == self._index:
+            return
+        if not self._store_current():
+            self._cue_list.selection_clear(0, "end")
+            self._cue_list.selection_set(self._index)
+            return
+        self._load_index(target)
+
+    def _previous(self) -> None:
+        if self._store_current():
+            self._load_index(self._index - 1)
+
+    def _next(self) -> None:
+        if self._store_current():
+            self._load_index(self._index + 1)
+
+    def _save(self) -> None:
+        if not self._store_current():
+            return
+        try:
+            self._on_save(
+                [dict(segment) for segment in self._segments],
+                self._translation_var.get(),
+            )
+        except Exception as exc:
+            messagebox.showerror("Could not save edited subtitles", str(exc), parent=self)
+            return
+        self.destroy()
 
 
 class MainWindow(ctk.CTk):
@@ -327,6 +557,17 @@ class MainWindow(ctk.CTk):
             self._results_frame, text="Results", font=FONT_SUBTITLE,
             text_color=color("text"),
         ).grid(row=0, column=0, sticky="w", padx=PAD_MD, pady=(PAD_MD, PAD_SM))
+
+        ctk.CTkButton(
+            self._results_frame, text="Edit / translate cues", width=160,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._open_cue_editor,
+        ).grid(row=0, column=1, sticky="e", padx=PAD_MD, pady=(PAD_MD, PAD_SM))
+        ctk.CTkButton(
+            self._results_frame, text="Import translation TXT", width=160,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._import_translation_txt,
+        ).grid(row=0, column=2, sticky="e", padx=(0, PAD_MD), pady=(PAD_MD, PAD_SM))
 
         self._results_text = ctk.CTkTextbox(
             self._results_frame, font=FONT_MONO, wrap="word",
@@ -1052,9 +1293,147 @@ class MainWindow(ctk.CTk):
             "output_paths": {},
             "source_path": selected,
             "source_type": "external",
+            "source_segments": [dict(item) for item in segments],
         }
         self._status_var.set(f"Imported {len(segments)} subtitle cues.")
         self._render_results(self._last_result)
+
+    def _open_cue_editor(self) -> None:
+        if not self._last_result or not self._last_result.get("segments"):
+            messagebox.showwarning(
+                "No subtitles loaded",
+                "Transcribe media or import an SRT/WebVTT file first.",
+                parent=self,
+            )
+            return
+
+        segments = self._last_result["segments"]
+        self._last_result.setdefault(
+            "source_segments", [dict(item) for item in segments]
+        )
+        dialog = SubtitleEditorDialog(
+            self,
+            segments,
+            self._commit_edited_segments,
+        )
+        dialog.set_source_segments(self._last_result["source_segments"])
+
+    def _commit_edited_segments(
+        self,
+        segments: list[dict[str, Any]],
+        is_translation: bool,
+    ) -> None:
+        if not self._last_result:
+            raise RuntimeError("No subtitle result is active.")
+
+        source = (
+            self._last_result.get("source_path")
+            or self._last_result.get("video_path")
+            or self._video_var.get().strip()
+        )
+        stem = Path(str(source)).stem if source else "subtitles"
+        suffix = "translation" if is_translation else "edited"
+        key = "translation_srt" if is_translation else "edited_srt"
+
+        if self._current_project:
+            project_dir = Path(self._current_project["project_path"])
+            destination_dir = (
+                project_dir / "translations"
+                if is_translation
+                else project_dir / "transcripts" / "edited"
+            )
+            destination_dir.mkdir(parents=True, exist_ok=True)
+            destination = destination_dir / f"{stem}_{suffix}.srt"
+        else:
+            selected = filedialog.asksaveasfilename(
+                title="Save translated subtitle" if is_translation else "Save edited subtitle",
+                initialfile=f"{stem}_{suffix}.srt",
+                defaultextension=".srt",
+                filetypes=[("SubRip", "*.srt")],
+                parent=self,
+            )
+            if not selected:
+                raise RuntimeError("Save cancelled; no changes were committed.")
+            destination = Path(selected)
+
+        if destination.exists() and self._current_project:
+            backup_subtitle_file(self._current_project["project_path"], destination)
+
+        saved_path = save_srt(segments, destination)
+
+        self._last_result["segments"] = [dict(item) for item in segments]
+        if is_translation:
+            self._last_result["translation_segments"] = [dict(item) for item in segments]
+        else:
+            self._last_result["edited_segments"] = [dict(item) for item in segments]
+        self._last_result["output_path"] = str(saved_path)
+        output_paths = dict(self._last_result.get("output_paths") or {})
+        output_paths[key] = str(saved_path)
+        self._last_result["output_paths"] = output_paths
+
+        if self._current_project:
+            self._save_project_state(
+                status="translated" if is_translation else "edited",
+                result={"output_paths": {key: str(saved_path)}},
+                history_event=(
+                    "translation saved" if is_translation else "edited subtitles saved"
+                ),
+            )
+
+        self._status_var.set(
+            f"{'Translation' if is_translation else 'Edited subtitles'} saved: "
+            f"{saved_path.name}"
+        )
+        self._render_results(self._last_result)
+
+    def _import_translation_txt(self) -> None:
+        """Import one translated text line per cue while retaining original timing."""
+        if not self._last_result or not self._last_result.get("segments"):
+            messagebox.showwarning(
+                "No subtitles loaded",
+                "Transcribe media or import an SRT/WebVTT file first.",
+                parent=self,
+            )
+            return
+
+        selected = filedialog.askopenfilename(
+            title="Import translated text",
+            filetypes=[("Text files", "*.txt"), ("All files", "*.*")],
+        )
+        if not selected:
+            return
+
+        try:
+            payload = Path(selected).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError) as exc:
+            messagebox.showerror("Translation import failed", str(exc), parent=self)
+            return
+
+        # Each physical line maps to one cue; do not silently discard blank
+        # lines because that would shift every later translation by one cue.
+        texts = payload.replace("\\r\\n", "\\n").replace("\\r", "\\n").split("\\n")
+        if texts and texts[-1] == "":
+            texts.pop()
+        if len(texts) != len(self._last_result["segments"]):
+            messagebox.showerror(
+                "Cue count mismatch",
+                f"The subtitle has {len(self._last_result['segments'])} cues, "
+                f"but the TXT file has {len(texts)} lines. "
+                "Provide exactly one non-empty line per cue.",
+                parent=self,
+            )
+            return
+        try:
+            translated = apply_segment_texts(self._last_result["segments"], texts)
+        except (TypeError, ValueError) as exc:
+            messagebox.showerror("Translation import failed", str(exc), parent=self)
+            return
+
+        self._last_result.setdefault(
+            "source_segments",
+            [dict(item) for item in self._last_result["segments"]],
+        )
+        self._commit_edited_segments(translated, is_translation=True)
 
     def _apply_subtitle_offset(self) -> None:
         """Shift all loaded cue timestamps by a signed number of seconds."""
