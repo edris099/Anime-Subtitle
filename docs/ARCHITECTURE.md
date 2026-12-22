@@ -47,7 +47,7 @@ flowchart TD
 | `core/exceptions.py` | Application-specific exceptions. |
 | `engines/base.py` | Shared engine interface. |
 | `engines/offline.py` | Faster-Whisper lifecycle, decoding, language handling, diagnostics, and overlap reconciliation. |
-| `engines/cloudflare.py` | Cloudflare HTTP requests, retry handling, response parsing, and chunk reports. |
+| `engines/cloudflare.py` | Cloudflare connectivity probe (empty payload), HTTP requests, retry handling, response parsing, and chunk reports. |
 | `utils/audio.py` | FFmpeg execution, selected-stream audio extraction, chunking, cancellation, and cleanup. |
 | `utils/media.py` | FFprobe container, duration, video, audio, and subtitle-stream inspection; safe extraction of text-based subtitles and optional PGS-to-SRT OCR orchestration. |
 | `utils/hardware.py` | Windows hardware capability checks and validation of the selected CPU/CUDA compute type. |
@@ -60,7 +60,7 @@ flowchart TD
 | `subtitle/quality.py` | Explainable heuristic quality scoring, text/timing diagnostics, and non-destructive duplicate suggestions. |
 | `subtitle/alignment.py` | Normalize and align timed subtitle segments and apply global timeline offsets. |
 | `subtitle/merger.py` | Merge overlapping subtitle collections and reconcile duplicates. |
-| `gui/interface.py` | CustomTkinter interface, project controls, and main-thread event handling. |
+| `gui/interface.py` | CustomTkinter interface, Cloudflare connection-test control, project controls, and main-thread event handling. |
 | `gui/temp_files.py` | Project-scoped temporary-file inventory and confirmed cleanup dialog. |
 | `gui/worker.py` | Background worker and progress/result/error events. |
 
