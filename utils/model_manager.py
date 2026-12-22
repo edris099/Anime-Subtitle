@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 
@@ -130,3 +131,48 @@ def download_model_with_consent(model_size: str) -> Path:
         ) from exc
     resolved = download_model(model_size.strip(), local_files_only=False)
     return _validate_model_directory(resolved)
+
+
+def remove_cached_model(
+    model_size: str,
+    *,
+    active_model_size: str | None = None,
+    confirmed: bool = False,
+) -> bool:
+    """Remove one cached model repository after explicit confirmation.
+
+    The currently selected offline model is protected. Only the exact
+    Faster-Whisper repository directory under the Hugging Face hub cache can
+    be removed; arbitrary paths and other cache repositories are rejected.
+    """
+    if not isinstance(model_size, str) or model_size not in SUPPORTED_MODEL_SIZES:
+        raise ValueError(f"Unsupported model size: {model_size!r}")
+    if not confirmed:
+        raise PermissionError("Explicit user confirmation is required to remove a model.")
+    if active_model_size == model_size:
+        raise PermissionError("The currently selected offline model cannot be removed.")
+
+    snapshot = _cached_model_path(model_size)
+    if snapshot is None:
+        return False
+
+    try:
+        from huggingface_hub.constants import HF_HUB_CACHE
+    except Exception as exc:
+        raise RuntimeError("The Hugging Face cache location could not be determined.") from exc
+
+    cache_root = Path(HF_HUB_CACHE).expanduser().resolve()
+    repository_dir = snapshot.parents[1]
+    expected_name = f"models--Systran--faster-whisper-{model_size}"
+    if (
+        repository_dir.name != expected_name
+        or repository_dir.parent != cache_root
+        or not repository_dir.is_dir()
+    ):
+        raise RuntimeError(
+            "Refusing to remove the model because its cache path is outside "
+            "the expected Faster-Whisper repository."
+        )
+
+    shutil.rmtree(repository_dir)
+    return True
