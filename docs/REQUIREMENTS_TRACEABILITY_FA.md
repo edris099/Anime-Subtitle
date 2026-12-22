@@ -23,8 +23,8 @@
 | وضعیت | تعداد از ۱۱۸ نیازمندی |
 |---|---:|
 | انجام‌شده | 40 |
-| نیمه‌کاره | 30 |
-| پیاده‌نشده | 39 |
+| نیمه‌کاره | 31 |
+| پیاده‌نشده | 38 |
 | تعارض با PRD | 2 |
 | خارج از محدوده | 6 |
 | نیازمند تصمیم | 1 |
@@ -46,7 +46,7 @@
 | MOD-007 | ✅ | مدل غایب هرگز در بارگذاری Offline دانلود نمی‌شود؛ GUI پیش از دانلود تأیید می‌گیرد و در صورت رد، هیچ دانلودی آغاز نمی‌شود. | `utils/model_manager.py · engines/offline.py · gui/interface.py · tests/test_model_manager.py · tests/test_offline.py` |
 | MOD-008 | ⬜ | مهلت ۶۰ ثانیه و انتخاب خودکار بهترین مدل نصب‌شده پیاده نشده است. | `gui/interface.py` |
 | MOD-009 | ✅ | بدون مدل نصب‌شده، اجرای آفلاین متوقف می‌شود؛ کاربر می‌تواند دانلود تأییدشده را آغاز کند یا موتور آنلاین را انتخاب کند. | `gui/interface.py · engines/offline.py · utils/model_manager.py · tests/test_offline.py` |
-| MOD-010 | ⬜ | بررسی سلامت فایل‌های مدل، تعمیر و دانلود مجدد با تأیید وجود ندارد. | `engines/offline.py` |
+| MOD-010 | 🟡 | وجود و غیرخالی بودن `model.bin` و `config.json` پیش از اجرا بررسی می‌شود؛ بررسی کامل هش/سلامت و تعمیر یا دانلود مجدد هدفمند هنوز وجود ندارد. | `utils/model_manager.py · engines/offline.py · gui/interface.py · tests/test_model_manager.py` |
 | MOD-011 | ⬜ | مدیریت حذف مدل‌های نصب‌شده و جلوگیری از حذف مدل فعال وجود ندارد. | `engines/offline.py` |
 | MOD-012 | ⬜ | جدول مقایسهٔ دقت، سرعت، حجم دانلود و RAM مدل‌ها وجود ندارد. | `gui/interface.py` |
 | MOD-013 | ✅ | آداپتور Cloudflare Workers AI برای @cf/openai/whisper وجود دارد. | `engines/cloudflare.py · tests/test_cloudflare.py` |
@@ -239,7 +239,7 @@
 ### فایل‌های تست کلیدی
 
 - `tests/test_main.py`, `tests/test_pipeline.py`: orchestration، خروجی و resume.
-- `tests/test_offline.py`, `tests/test_cloudflare.py`: موتورهای ASR.
+- `tests/test_offline.py`, `tests/test_cloudflare.py`, `tests/test_model_manager.py`: موتورهای ASR و دانلود/اعتبارسنجی محلی مدل.
 - `tests/test_media.py`, `tests/test_worker.py`: FFmpeg، استخراج ترک و OCR worker.
 - `tests/test_projects.py`: پروژه، backup، ZIP و checkpoint.
 - `tests/test_editor.py`, `tests/test_subtitle_session.py`: ویرایش، ترجمهٔ واردشده و نگهداری متن اصلی.
@@ -248,7 +248,7 @@
 ## ترتیب پیشنهادی کار بعدی
 
 ### اولویت بحرانی — اصلاح تعارض و جلوگیری از رفتار ناخواسته
-1. مدل‌منیجر: تشخیص مدل نصب‌شده، تأیید دانلود، سلامت مدل و جلوگیری از دانلود پنهانی.
+1. مدل‌منیجر: فهرست کامل مدل‌های نصب‌شده، گزارش حجم/سلامت و تعمیر یا دانلود مجددِ هدفمند با تأیید.
 2. رابط مدیریت فایل موقت: نمایش فایل‌ها/حجم مصرفی و حذف انتخابی فقط پس از فرمان و تأیید صریح کاربر.
 3. بازطراحی retry/timeout آنلاین بر اساس تنظیمات، با پنج retry پیش‌فرض.
 4. fallback آنلاین به آفلاین در قطع اینترنت/خطا، همراه با اطلاع‌رسانی و checkpoint امن.
