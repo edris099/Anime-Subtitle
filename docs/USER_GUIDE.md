@@ -84,6 +84,14 @@ Audio chunks are sent to Cloudflare for processing. Do not use this engine for m
 
 ## Chunk length and overlap
 
+### راهنمای فارسی Chunk و Overlap
+
+- Chunk مدت هر قطعهٔ صوتی به ثانیه است. قطعهٔ بزرگ‌تر ممکن است حافظهٔ بیشتری مصرف کند؛ قطعهٔ کوچک‌تر تعداد درخواست‌ها و سربار پردازش را افزایش می‌دهد.
+- Overlap مدت صوت مشترک دو قطعهٔ مجاور به ثانیه است. هم‌پوشانی می‌تواند قطع شدن کلمات در مرز قطعه‌ها را کاهش دهد، اما پردازش بیشتری نیاز دارد.
+- نقطهٔ شروع پیشنهادی ۳۰ ثانیه برای Chunk و ۳ ثانیه برای Overlap است. مقدار Overlap باید نامنفی و کمتر از Chunk باشد.
+- برای مشاهدهٔ توضیح در برنامه، دکمهٔ ? کنار این دو ورودی را انتخاب کنید.
+
+
 The defaults are 30 seconds per chunk and 3 seconds of overlap.
 
 - Longer chunks mean fewer processing calls but may require more memory per chunk.
