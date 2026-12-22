@@ -45,6 +45,9 @@ class WorkerConfig:
     audio_stream_index: int | None = None
     project_path: str | None = None
     resume_checkpoint: dict[str, Any] | None = None
+    cloudflare_retry_count: int = 5
+    cloudflare_connect_timeout: float = 15.0
+    cloudflare_read_timeout: float = 180.0
 
 
 class TranscriptionWorker:
@@ -146,6 +149,9 @@ class TranscriptionWorker:
                 checkpoint_callback=checkpoint_callback,
                 review_callback=self._review_before_export,
                 project_path=cfg.project_path,
+                cloudflare_retry_count=cfg.cloudflare_retry_count,
+                cloudflare_connect_timeout=cfg.cloudflare_connect_timeout,
+                cloudflare_read_timeout=cfg.cloudflare_read_timeout,
             )
 
             if self._cancel_event.is_set():
