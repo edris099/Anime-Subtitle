@@ -2,11 +2,13 @@
 
 ## Desktop interface
 
-Launch the interface with:
+Launch the desktop interface (the default):
 
 ```bash
-python main.py --gui
+python main.py
 ```
+
+The explicit `python main.py --gui` form is also supported. To use the terminal workflow without passing a video path, run `python main.py --cli`.
 
 | Control | Description |
 |---|---|
