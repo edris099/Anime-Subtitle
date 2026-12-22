@@ -25,6 +25,8 @@ Video and audio files use the same chunked transcription pipeline. Audio-only fi
 | Import SRT / VTT | Load an external timed subtitle into the results panel. |
 | Shift / Apply offset | Move all cue start/end times by the entered signed number of seconds. |
 | Save synchronized subtitle | Export the loaded and synchronized cues as SRT or WebVTT. |
+| Edit / translate cues | Edit one cue at a time while preserving original text and timecodes. |
+| Import translation TXT | Apply a translated UTF-8 TXT file with exactly one non-empty line per cue. |
 | Engine | Choose Offline (Faster-Whisper) or Cloudflare. |
 | Language | Automatic detection, Chinese, Japanese, English, or Persian for Offline. |
 | Model | Select `tiny`, `base`, `small`, `medium`, or `large-v3`. |
@@ -93,6 +95,8 @@ For a file with multiple audio streams, use **Audio track** to select the stream
 For embedded subtitles, **Embedded subtitle** lists the stream index, language, title, and codec. Select a text-based track and press **Extract subtitle** to save it under the selected output folder. SubRip, ASS/SSA, WebVTT, and MOV_TEXT are supported by the current extraction mapping. Bitmap tracks such as PGS are identified but cannot be exported as editable text without OCR; the app reports this limitation rather than returning a fake text file.
 
 Use **Import SRT / VTT** to load an external timed subtitle. Enter a signed offset in seconds: positive values move cues later, negative values move them earlier. **Apply offset** shifts all cue timestamps together; cues that would finish before time zero are removed. Press **Save synchronized subtitle** to write the result as SRT or WebVTT without changing the imported source file.
+
+Use **Edit / translate cues** to move through subtitle cues, compare the original transcript with the working text, and correct or translate each cue. Enable the translation option to save the translated cue set separately from the original under the active project's `translations/` folder. Use **Import translation TXT** when a translated text file is available: it must contain exactly one non-empty physical line per cue, in the same order. CRLF, LF, and CR line endings are supported. Blank internal lines and cue-count mismatches are rejected so translations cannot silently shift onto the wrong cues. The imported source text and timecodes are retained; a translated SRT is saved separately.
 
 ## Local project storage
 
