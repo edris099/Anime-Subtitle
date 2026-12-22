@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import pytest
+import requests
 
-from engines.cloudflare import CloudflareEngine, _parse_timestamp, _parse_vtt, _parse_words
+from engines.cloudflare import (\n    CloudflareEngine,\n    CloudflareTransientError,\n    _parse_timestamp,\n    _parse_vtt,\n    _parse_words,\n)
 
 
 @pytest.mark.parametrize(
@@ -169,3 +170,36 @@ def test_cloudflare_engine_skips_checkpointed_chunks_and_emits_new_checkpoint():
     assert [record["index"] for record in result["completed_chunks"]] == [0, 1]
     assert [record["index"] for record in emitted] == [1]
     assert len(progress) == 2
+
+
+def test_cloudflare_exhausted_network_retries_raise_transient_error(tmp_path, monkeypatch):
+    import engines.cloudflare as cloudflare_module
+
+    class FailingSession:
+        def __init__(self):
+            self.calls = 0
+
+        def post(self, *_args, **_kwargs):
+            self.calls += 1
+            raise requests.ConnectionError("offline")
+
+        def close(self):
+            pass
+
+    audio = tmp_path / "chunk.wav"
+    audio.write_bytes(b"audio")
+    session = FailingSession()
+    engine = CloudflareEngine(retry_count=2, session=session)
+    engine._prepare_credentials = lambda: (
+        setattr(engine, "_url", "https://example.invalid"),
+        setattr(engine, "_headers", {}),
+    )
+    monkeypatch.setattr(cloudflare_module, "_sleep_with_cancel", lambda *_args: None)
+
+    try:
+        with pytest.raises(CloudflareTransientError):
+            engine._send_audio(audio)
+    finally:
+        engine.close()
+
+    assert session.calls == 3
