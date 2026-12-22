@@ -314,22 +314,44 @@ def analyze_subtitles(
                 start=start, end=end,
             )
 
-        if not metric_flags:
-            review_level = str(
-                _value(segment, "review_level", _value(segment, "window_review_level", "none"))
-            ).lower()
-            if review_level == "high":
+        text_flags = _value(segment, "text_flags", [])
+        if isinstance(text_flags, (list, tuple, set)):
+            if "long_character_run" in text_flags:
                 add_issue(
-                    "engine_high_risk", "high", index,
-                    "The transcription engine marked this cue as high risk.",
+                    "long_character_run", "medium", index,
+                    "The cue contains an unusually long run of the same character.",
                     start=start, end=end,
                 )
-            elif review_level == "medium" or bool(_value(segment, "needs_review", False)):
+            if "repeated_phrase" in text_flags:
                 add_issue(
-                    "engine_review_flag", "medium", index,
-                    "The transcription engine marked this cue for manual review.",
+                    "repeated_phrase", "medium", index,
+                    "The engine detected a repeated phrase in this cue.",
                     start=start, end=end,
                 )
+
+        review_levels = {
+            str(_value(segment, field, "none")).lower()
+            for field in ("review_level", "window_review_level")
+        }
+        overlap_flags = _value(segment, "overlap_flags", [])
+        has_overlap_flag = isinstance(overlap_flags, (list, tuple, set)) and bool(overlap_flags)
+        if "high" in review_levels:
+            add_issue(
+                "engine_high_risk", "high", index,
+                "The transcription engine marked this cue or its decoding window as high risk.",
+                start=start, end=end,
+            )
+        elif (
+            "medium" in review_levels
+            or bool(_value(segment, "needs_review", False))
+            or bool(_value(segment, "window_needs_review", False))
+            or has_overlap_flag
+        ):
+            add_issue(
+                "engine_review_flag", "medium", index,
+                "The transcription engine marked this cue or its decoding window for manual review.",
+                start=start, end=end,
+            )
 
     duplicate_candidates = find_duplicate_candidates(items)
     for candidate in duplicate_candidates:
