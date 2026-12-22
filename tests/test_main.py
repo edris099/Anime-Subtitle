@@ -223,3 +223,89 @@ def test_process_video_passes_selected_audio_stream_to_extractor(tmp_path, monke
 
     assert selected == {"path": media_file, "stream_index": 4}
     assert result["audio_stream_index"] == 4
+
+
+
+def test_process_video_resumes_completed_chunks_and_clears_checkpoint_after_export(
+    tmp_path, monkeypatch
+):
+    video = tmp_path / "episode.mkv"
+    video.write_bytes(b"video")
+    audio = tmp_path / "episode.wav"
+    audio.write_bytes(b"audio")
+    chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
+    checkpoint_writes = []
+    fake_engine = None
+
+    class ResumeAwareEngine(FakeOfflineEngine):
+        def transcribe_chunks(
+            self,
+            chunks,
+            language=None,
+            initial_prompt=None,
+            on_chunk_done=None,
+            should_cancel=None,
+            completed_chunks=None,
+            on_chunk_result=None,
+        ):
+            self.received_completed = completed_chunks
+            if on_chunk_done:
+                for _ in chunks:
+                    on_chunk_done()
+            return {
+                "engine": "offline",
+                "language": "en",
+                "language_probability": 0.99,
+                "segments": [
+                    {"start": 0.0, "end": 1.0, "text": "Previously completed"},
+                ],
+                "errors": [],
+            }
+
+    fake_engine = ResumeAwareEngine()
+    monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
+    monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
+    monkeypatch.setattr(main, "cleanup_chunks", lambda _chunks: None)
+    monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: fake_engine)
+
+    settings = {
+        "engine": "offline",
+        "model_size": "tiny",
+        "device": "cpu",
+        "compute_type": "int8",
+        "language": "en",
+        "chunk_length": 30.0,
+        "overlap": 3.0,
+        "audio_stream_index": None,
+    }
+    from core.projects import build_resume_fingerprint
+
+    checkpoint = {
+        "version": 1,
+        "fingerprint": build_resume_fingerprint(video, settings),
+        "total_chunks": 1,
+        "completed_chunks": [{
+            "index": 0,
+            "start": 0.0,
+            "end": 2.0,
+            "segments": [],
+            "report": {"chunk": 0, "status": "success"},
+        }],
+    }
+
+    result = main.process_video(
+        video_path=video,
+        engine_name="offline",
+        model_size="tiny",
+        language="en",
+        output_dir=tmp_path / "exports",
+        resume_checkpoint=checkpoint,
+        checkpoint_callback=checkpoint_writes.append,
+    )
+
+    assert fake_engine.received_completed == checkpoint["completed_chunks"]
+    assert result["completed_chunk_count"] == 1
+    assert result["total_chunks"] == 1
+    assert result["resume_checkpoint"] is None
+    assert checkpoint_writes == [None]
+    assert Path(result["output_path"]).is_file()
