@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from core.exceptions import OperationCancelledError
+from core.projects import save_resume_checkpoint
 from main import process_video
 from utils.logger import get_logger
 
@@ -42,6 +43,8 @@ class WorkerConfig:
     output_dir: str | None = None
     export_formats: tuple[str, ...] = ("srt",)
     audio_stream_index: int | None = None
+    project_path: str | None = None
+    resume_checkpoint: dict[str, Any] | None = None
 
 
 class TranscriptionWorker:
@@ -101,6 +104,12 @@ class TranscriptionWorker:
                 Path(cfg.video_path).name,
             )
 
+            checkpoint_callback = None
+            if cfg.project_path:
+                checkpoint_callback = lambda payload: save_resume_checkpoint(
+                    cfg.project_path, payload
+                )
+
             result = process_video(
                 video_path=cfg.video_path,
                 engine_name=cfg.engine_name,
@@ -116,6 +125,8 @@ class TranscriptionWorker:
                 audio_stream_index=cfg.audio_stream_index,
                 progress_callback=self._progress,
                 should_cancel=self._cancel_event.is_set,
+                resume_checkpoint=cfg.resume_checkpoint,
+                checkpoint_callback=checkpoint_callback,
             )
 
             if self._cancel_event.is_set():
