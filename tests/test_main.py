@@ -426,7 +426,8 @@ def test_project_transcription_stores_audio_and_chunks_in_project_folders(tmp_pa
         video_path=video,
         engine_name="offline",
         model_size="tiny",
-        output_dir=project_root / "exports",
+        output_dir=tmp_path / "custom_exports",
+        project_path=project_root,
     )
 
     assert captured["audio_path"].parent == project_root / "audio"
