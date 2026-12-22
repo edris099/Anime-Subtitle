@@ -192,3 +192,34 @@ def test_process_video_accepts_standalone_flac_audio_input(tmp_path, monkeypatch
 
     assert Path(result["output_path"]).name.startswith("voice_track_")
     assert Path(result["output_path"]).is_file()
+
+
+
+def test_process_video_passes_selected_audio_stream_to_extractor(tmp_path, monkeypatch):
+    media_file = tmp_path / "multi_track.mkv"
+    media_file.write_bytes(b"media")
+    extracted_wav = tmp_path / "selected.wav"
+    extracted_wav.write_bytes(b"wav")
+    chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 1.0}]
+    selected = {}
+
+    def fake_extract(path, should_cancel=None, audio_stream_index=None):
+        selected["path"] = Path(path)
+        selected["stream_index"] = audio_stream_index
+        return extracted_wav
+
+    monkeypatch.setattr(main, "extract_audio", fake_extract)
+    monkeypatch.setattr(main, "split_audio", lambda *_args, **_kwargs: chunks)
+    monkeypatch.setattr(main, "cleanup_chunks", lambda _chunks: None)
+    monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: FakeOfflineEngine())
+
+    result = main.process_video(
+        video_path=media_file,
+        engine_name="offline",
+        model_size="tiny",
+        output_dir=tmp_path / "exports",
+        audio_stream_index=4,
+    )
+
+    assert selected == {"path": media_file, "stream_index": 4}
+    assert result["audio_stream_index"] == 4
