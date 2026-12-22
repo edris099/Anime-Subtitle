@@ -41,6 +41,7 @@ class WorkerConfig:
     overlap: float = 3.0
     output_dir: str | None = None
     export_formats: tuple[str, ...] = ("srt",)
+    audio_stream_index: int | None = None
 
 
 class TranscriptionWorker:
@@ -112,6 +113,7 @@ class TranscriptionWorker:
                 overlap=cfg.overlap,
                 output_dir=cfg.output_dir,
                 export_formats=cfg.export_formats,
+                audio_stream_index=cfg.audio_stream_index,
                 progress_callback=self._progress,
                 should_cancel=self._cancel_event.is_set,
             )
