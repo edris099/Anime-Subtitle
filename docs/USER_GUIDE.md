@@ -102,7 +102,7 @@ Use **Edit / translate cues** to move through subtitle cues, compare the origina
 
 Projects are kept under the Windows local application data folder, at AnimeSubtitle/Projects. The project manifest records its identity, settings, status, outputs, checkpoint metadata, and recent history. Previous subtitle files can be backed up before replacement. Project ZIP export excludes temporary files and internal backups; the original source media is included only after you confirm that choice.
 
-The current checkpoint records project/session state, but it does not yet guarantee exact continuation of a model run from the middle of an audio chunk. A cancelled job must be restarted from the beginning until engine-specific resume checkpoints are implemented.
+Resume checkpoints are stored separately from the project manifest under `checkpoints/resume.json`. Each successfully completed chunk saves its timed transcript and engine report. When you press **Start** again after cancellation, interruption, or a partial failure, the app checks that the source file and transcription settings still match, then asks whether to resume. Completed chunks are skipped and remaining chunks are processed again. The chunk that was active when processing stopped is retried in full; continuation inside an individual chunk is not supported.
 
 ## Review before relying on results
 
