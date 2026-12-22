@@ -32,7 +32,7 @@ Video and audio files use the same chunked transcription pipeline. Audio-only fi
 | Engine | Choose Offline (Faster-Whisper) or Cloudflare. |
 | Language | Automatic detection, Chinese, Japanese, English, or Persian for Offline. |
 | Model | Select `tiny`, `base`, `small`, `medium`, or `large-v3`. |
-| Models… | Open the read-only local inventory to review installation status, basic file health, and disk usage. It does not repair, download, or remove anything. |
+| Models… | Open the read-only model inventory to review installation/health, disk usage, per-model hardware compatibility, a recommendation, and approximate quality/speed/download/RAM estimates. It does not repair, download, remove, or change the selected model. |
 | Processing device | Select CPU or CUDA for Offline. |
 | Compute type | Select the numeric precision/quantization mode used by CTranslate2. |
 | Chunk / Overlap | Set chunk duration and shared audio at adjacent chunk boundaries. |
@@ -63,7 +63,7 @@ Choose one of five modes:
 
 ### Model
 
-All current model sizes remain selectable: `tiny`, `base`, `small`, `medium`, and `large-v3`. Larger models generally require more memory and processing time. A missing model is never downloaded automatically. Press **Download model** or choose **Start** to receive a clear prompt; the download begins only after you confirm. If you decline, no download occurs and you can select the Cloudflare engine instead. Downloads run in the background. The app checks for non-empty `model.bin`, required Whisper metadata in parseable `config.json`, and a parseable `tokenizer.json` before allowing offline processing.
+All current model sizes remain selectable: `tiny`, `base`, `small`, `medium`, and `large-v3`. Larger models generally require more memory and processing time. A missing model is never downloaded automatically. Press **Download model** or choose **Start** to receive a clear prompt; the download begins only after you confirm. If you decline, no download occurs and you can select the Cloudflare engine instead. Downloads run in the background. The app checks for non-empty `model.bin`, required Whisper metadata in parseable `config.json`, and a parseable `tokenizer.json` before allowing offline processing. Open **Models…** to compare the known model sizes. It reports approximate quality, relative speed, download size and RAM estimates, checks each healthy installed model against the selected CPU/CUDA runtime and detected memory, and recommends the highest-quality installed model whose compatibility is confirmed. If GPU memory cannot be detected, CUDA compatibility is marked unknown rather than assumed. All comparison figures are estimates, not benchmark results or guarantees. The inventory is read-only and does not change the selected model.
 
 ### Processing device
 
