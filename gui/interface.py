@@ -673,6 +673,7 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
 
         # Main work area
         workspace = ctk.CTkFrame(self, fg_color=color("bg"), corner_radius=0)
+        self._workspace = workspace
         workspace.grid(row=1, column=1, sticky="nsew", padx=(0, PAD_LG), pady=PAD_MD)
         workspace.grid_columnconfigure(0, weight=1)
         workspace.grid_rowconfigure(3, weight=1)
@@ -836,6 +837,8 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             highlightthickness=0, borderwidth=0,
         )
         self._timeline_canvas.grid(row=1, column=0, sticky="ew", padx=PAD_SM, pady=PAD_XS)
+        self._timeline_segments: list[dict[str, Any]] = []
+        self._timeline_canvas.bind("<Configure>", self._draw_timeline)
 
         # Log remains available on demand; it is not allowed to crowd the editor.
         self._log_frame = ctk.CTkFrame(workspace, fg_color=color("panel"), corner_radius=RADIUS_MD)
@@ -1996,12 +1999,12 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
     def _toggle_log(self) -> None:
         self._log_visible = not self._log_visible
         if self._log_visible:
-            self._log_frame.grid(row=4, column=0, sticky="nsew", padx=PAD_LG, pady=PAD_SM)
-            self.grid_rowconfigure(4, weight=1)
+            self._log_frame.grid(row=4, column=0, sticky="ew", pady=(PAD_XS, 0))
+            self._workspace.grid_rowconfigure(4, weight=1)
             self._refresh_log_text()
         else:
             self._log_frame.grid_remove()
-            self.grid_rowconfigure(4, weight=0)
+            self._workspace.grid_rowconfigure(4, weight=0)
 
     def _refresh_log_text(self) -> None:
         self._log_text.configure(state="normal")
@@ -2893,9 +2896,48 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
     # Results rendering
     # ------------------------------------------------------------------ #
 
+    def _draw_timeline(self, _event=None) -> None:
+        """Render subtitle cue ranges proportionally across the timeline."""
+        canvas = getattr(self, "_timeline_canvas", None)
+        if canvas is None:
+            return
+        canvas.delete("all")
+        width = max(canvas.winfo_width(), 240)
+        height = max(canvas.winfo_height(), 38)
+        segments = getattr(self, "_timeline_segments", [])
+        if not segments:
+            canvas.create_text(
+                10, height // 2, anchor="w", text="No subtitle cues yet",
+                fill=color("muted"), font=("Segoe UI", 9),
+            )
+            return
+        duration = max(float(item.get("end", 0) or 0) for item in segments)
+        if duration <= 0:
+            return
+        track_y1, track_y2 = 9, height - 8
+        canvas.create_line(
+            0, (track_y1 + track_y2) // 2, width, (track_y1 + track_y2) // 2,
+            fill=color("border"), width=1,
+        )
+        usable = max(1, width - 8)
+        for index, cue in enumerate(segments):
+            start = max(0.0, float(cue.get("start", 0) or 0))
+            end = max(start, float(cue.get("end", start) or start))
+            x1 = 4 + int((start / duration) * usable)
+            x2 = 4 + int((end / duration) * usable)
+            if x2 <= x1:
+                x2 = x1 + 2
+            canvas.create_rectangle(
+                x1, track_y1, min(width - 2, x2), track_y2,
+                fill=color("accent") if index % 4 else color("info"),
+                outline="",
+            )
+
     def _render_results(self, result: dict[str, Any] | None) -> None:
         self._results_text.configure(state="normal")
         self._results_text.delete("1.0", "end")
+        self._timeline_segments = list((result or {}).get("segments", []))
+        self._draw_timeline()
 
         if not result:
             self._results_text.insert("end", "No result.\n")
