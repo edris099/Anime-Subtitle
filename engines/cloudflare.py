@@ -45,7 +45,7 @@ _logger = get_logger("engines.cloudflare")
 
 DEFAULT_TIMEOUT = (CLOUDFLARE_CONNECT_TIMEOUT_SECONDS, CLOUDFLARE_READ_TIMEOUT_SECONDS)
 DEFAULT_RETRY_COUNT = CLOUDFLARE_RETRY_COUNT
-RETRY_DELAY_SECONDS: tuple[float, ...] = (2.0, 5.0, 10.0, 20.0, 30.0)
+TRANSIENT_RETRY_DELAYS: tuple[float, ...] = (2.0, 5.0, 10.0, 20.0, 30.0)
 MIN_FUZZY_TEXT_LENGTH = 8
 POSSIBLE_DUPLICATE_SIMILARITY = 0.75
 MIN_OVERLAP_RATIO = 0.50
@@ -816,7 +816,7 @@ class CloudflareEngine(TranscriptionEngine):
         self._prepare_credentials()
 
         attempts = [0.0] + [
-            RETRY_DELAY_SECONDS[min(index, len(RETRY_DELAY_SECONDS) - 1)]
+            TRANSIENT_RETRY_DELAYS[min(index, len(TRANSIENT_RETRY_DELAYS) - 1)]
             for index in range(self.retry_count)
         ]
         response: requests.Response | None = None
