@@ -73,7 +73,7 @@ flowchart TD
 - Successful chunk transcripts/reports are atomically persisted to a separate resume file. The checkpoint fingerprint binds recovery to the source file metadata and processing settings; completed chunks are skipped on subsequent runs.
 - Progress, pre-export review requests, and result events return to the GUI thread through a queue. The worker waits for explicit approval before writing subtitle exports; declining keeps completed chunk checkpoints for an export retry.
 - Cancellation is checked during audio operations and between chunks.
-- Temporary chunk files are cleaned after processing or on failure.
+- Extracted audio and completed chunk files are retained after processing, cancellation, and failure; explicit user-managed cleanup is required.
 
 ## Testing boundaries
 
