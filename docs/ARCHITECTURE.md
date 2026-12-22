@@ -42,7 +42,7 @@ flowchart TD
 | `main.py` | Desktop-first application entry point, orchestration, progress callbacks, and output creation. |
 | `core/models.py` | Shared segment and transcription data structures. |
 | `core/pipeline.py` | Common chunked-engine pipeline. |
-| `core/projects.py` | Local project lifecycle, metadata, history, checkpoints, subtitle backups, and ZIP export. |
+| `core/projects.py` | Local project lifecycle, metadata, history, checkpoints, subtitle backups, and ZIP export. |\n| `core/temp_files.py` | Safe inventory and explicitly confirmed deletion of project audio, chunk, and temp files. |
 | `core/exceptions.py` | Application-specific exceptions. |
 | `engines/base.py` | Shared engine interface. |
 | `engines/offline.py` | Faster-Whisper lifecycle, decoding, language handling, diagnostics, and overlap reconciliation. |
@@ -58,7 +58,7 @@ flowchart TD
 | `subtitle/quality.py` | Explainable heuristic quality scoring, text/timing diagnostics, and non-destructive duplicate suggestions. |
 | `subtitle/alignment.py` | Normalize and align timed subtitle segments and apply global timeline offsets. |
 | `subtitle/merger.py` | Merge overlapping subtitle collections and reconcile duplicates. |
-| `gui/interface.py` | CustomTkinter interface, project controls, and main-thread event handling. |
+| `gui/interface.py` | CustomTkinter interface, project controls, and main-thread event handling. |\n| `gui/temp_files.py` | Project-scoped temporary-file inventory and confirmed cleanup dialog. |
 | `gui/worker.py` | Background worker and progress/result/error events. |
 
 ## Runtime behavior
@@ -73,7 +73,7 @@ flowchart TD
 - Successful chunk transcripts/reports are atomically persisted to a separate resume file. The checkpoint fingerprint binds recovery to the source file metadata and processing settings; completed chunks are skipped on subsequent runs.
 - Progress, pre-export review requests, and result events return to the GUI thread through a queue. The worker waits for explicit approval before writing subtitle exports; declining keeps completed chunk checkpoints for an export retry.
 - Cancellation is checked during audio operations and between chunks.
-- Extracted audio and completed chunk files are retained after processing, cancellation, and failure; explicit user-managed cleanup is required.
+- Project runs store extracted audio and chunks under the active project's `audio/` and `chunks/` folders, independent of the selected export folder. Standalone runs retain the application output-folder behavior. Files remain after processing, cancellation, and failure. The project UI lists retained files and total size; cleanup deletes only listed regular files under `audio/`, `chunks/`, and `temp/` after explicit confirmation and is blocked while a processing worker is active.
 
 ## Testing boundaries
 
