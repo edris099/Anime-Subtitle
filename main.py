@@ -495,6 +495,19 @@ def process_video(
             )
         raise RuntimeError("The transcription engine returned no subtitle segments.")
 
+    returned_records = result.get("completed_chunks")
+    if isinstance(returned_records, list):
+        for record in returned_records:
+            if not isinstance(record, dict):
+                continue
+            index = record.get("index")
+            if (
+                isinstance(index, int)
+                and not isinstance(index, bool)
+                and 0 <= index < total_chunks
+            ):
+                completed_records[index] = record
+
     errors = result.get("errors")
     has_chunk_errors = isinstance(errors, list) and bool(errors)
     if has_chunk_errors or len(completed_records) < total_chunks:
