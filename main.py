@@ -163,6 +163,7 @@ def process_video(
         progress_callback: Callable[[str, int, int], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
         output_format: str = "srt",
+        allow_model_download: bool = False,
 ) -> dict[str, Any]:
     """Transcribe a video and save a new SRT file.
 
@@ -281,6 +282,7 @@ def process_video(
                 model_size=model_size,
                 device=device,
                 compute_type=compute_type,
+                allow_download=allow_model_download,
             )
             try:
                 with tracker.measure("offline_model_loading"):
