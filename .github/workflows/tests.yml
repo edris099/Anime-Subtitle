@@ -2,7 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [main, personal-windows-edition]
+    branches: [main]
   pull_request:
     branches: [main]
 
