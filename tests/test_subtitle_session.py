@@ -8,8 +8,8 @@ from gui.subtitle_session import build_subtitle_session
 def test_build_subtitle_session_preserves_pgs_ocr_metadata_and_cues(tmp_path):
     subtitle = tmp_path / "episode_pgs.srt"
     subtitle.write_text(
-        "1\\n00:00:01,250 --> 00:00:02,750\\nHello world\\n\\n"
-        "2\\n00:00:03,000 --> 00:00:04,000\\n你好\\n",
+        "1\n00:00:01,250 --> 00:00:02,750\nHello world\n\n"
+        "2\n00:00:03,000 --> 00:00:04,000\n你好\n",
         encoding="utf-8",
     )
 
@@ -40,7 +40,7 @@ def test_build_subtitle_session_preserves_pgs_ocr_metadata_and_cues(tmp_path):
 
 def test_build_subtitle_session_rejects_malformed_ocr_output(tmp_path):
     subtitle = tmp_path / "invalid.srt"
-    subtitle.write_text("1\\nnot-a-timestamp\\nrecognized text\\n", encoding="utf-8")
+    subtitle.write_text("1\nnot-a-timestamp\nrecognized text\n", encoding="utf-8")
 
     import pytest
 

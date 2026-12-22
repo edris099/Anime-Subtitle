@@ -81,7 +81,6 @@ from utils.hardware import (
 from utils.logger import get_logger, get_recent_logs, setup_logging
 from utils.media import extract_subtitle_track, probe_media
 from subtitle.alignment import offset_segments
-from subtitle.importers import load_subtitle
 from subtitle.editor import apply_segment_text_edits, apply_translation_text
 from subtitle.srt import save_srt
 from subtitle.vtt import save_vtt
