@@ -17,7 +17,7 @@ Check that the source video exists, the output folder is writable, and FFmpeg co
 
 ## Faster-Whisper model download or initialization fails
 
-The first offline run may download model files. Check network access and disk space. Valid model choices are `tiny`, `base`, `small`, `medium`, and `large-v3`.
+Model downloads require explicit permission. If the selected model is not cached, allow the download when prompted or make the model available locally. Check network access and disk space. Valid model choices are `tiny`, `base`, `small`, `medium`, and `large-v3`.
 
 For dependency or decoding errors, reinstall from `requirements.txt` inside the active virtual environment. The current setup requires PyAV below version 19.
 
