@@ -118,3 +118,41 @@ def test_list_cached_models_is_local_only_and_reports_size_and_health(tmp_path, 
     assert "config.json" in inventory[1]["error"]
     assert inventory[2]["installed"] is False
     assert inventory[2]["size_bytes"] == 0
+
+
+def test_remove_cached_model_requires_explicit_confirmation(monkeypatch):
+    monkeypatch.setattr(model_manager, "_cached_model_path", lambda _name: None)
+
+    with pytest.raises(PermissionError, match="confirmation"):
+        model_manager.remove_cached_model("tiny")
+
+
+def test_remove_cached_model_protects_active_model(monkeypatch):
+    monkeypatch.setattr(model_manager, "_cached_model_path", lambda _name: None)
+
+    with pytest.raises(PermissionError, match="currently selected"):
+        model_manager.remove_cached_model(
+            "small", active_model_size="small", confirmed=True
+        )
+
+
+def test_remove_cached_model_removes_only_expected_repository(tmp_path, monkeypatch):
+    import types
+
+    cache_root = tmp_path / "hub"
+    repository = cache_root / "models--Systran--faster-whisper-small"
+    snapshot = repository / "snapshots" / "revision-1"
+    snapshot.mkdir(parents=True)
+    (snapshot / "model.bin").write_bytes(b"model")
+    monkeypatch.setattr(model_manager, "_cached_model_path", lambda _name: snapshot)
+
+    hub = types.ModuleType("huggingface_hub")
+    hub.__path__ = []
+    constants = types.ModuleType("huggingface_hub.constants")
+    constants.HF_HUB_CACHE = str(cache_root)
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.constants", constants)
+
+    assert model_manager.remove_cached_model("small", confirmed=True) is True
+    assert not repository.exists()
+    assert cache_root.exists()
