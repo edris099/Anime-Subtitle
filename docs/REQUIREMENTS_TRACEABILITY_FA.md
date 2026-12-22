@@ -230,7 +230,7 @@
 آخرین اجرای CI بررسی‌شده برای commit بالا:
 
 - Workflow: **Windows tests**
-- Run: [#193](https://github.com/edris099/Anime-Subtitle/actions/runs/51129687973)
+- Run: [#202](https://github.com/edris099/Anime-Subtitle/actions/runs/51130630590)
 - نتیجه: **166 passed in 6.57s**
 - کامپایل تمام فایل‌های Python و اجرای کامل pytest موفق بودند.
 - مراحل نصب وابستگی‌ها، کامپایل فایل‌های Python و اجرای pytest موفق بودند.
