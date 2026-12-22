@@ -33,6 +33,8 @@ class WorkerConfig:
     video_path: str
     engine_name: str = "offline"
     model_size: str = "small"
+    device: str = "cpu"
+    compute_type: str = "int8"
     language: str | None = None
     initial_prompt: str | None = None
     chunk_length: float = 30.0
@@ -98,6 +100,8 @@ class TranscriptionWorker:
                 video_path=cfg.video_path,
                 engine_name=cfg.engine_name,
                 model_size=cfg.model_size,
+                device=cfg.device,
+                compute_type=cfg.compute_type,
                 language=cfg.language,
                 initial_prompt=cfg.initial_prompt,
                 chunk_length=cfg.chunk_length,
