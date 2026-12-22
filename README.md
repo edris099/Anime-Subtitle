@@ -33,6 +33,7 @@ A personal Windows desktop application that generates and exports subtitles from
 - External SRT/WebVTT import, global timestamp shifting, and synchronized SRT/WebVTT save.
 - Cue-by-cue text editing, separate translated subtitle files, and plain-text translation import with strict cue-count alignment.
 - Progress reporting, cancellation, logs, overlap reconciliation, and quality-review diagnostics.
+- Heuristic subtitle-quality score with timing/text/available ASR-signal checks and non-destructive near-duplicate suggestions.
 - Per-project chunk checkpoints: after cancellation, interruption, or a partial chunk failure, completed chunks can be skipped on the next run when the source file and processing settings still match.
 - Local independent projects with metadata, recent history, per-project exports, subtitle backups, and ZIP export.
 
