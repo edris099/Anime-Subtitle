@@ -204,3 +204,40 @@ def test_connection_probe_maps_network_timeout_to_transient_error(monkeypatch):
 
     with pytest.raises(cloudflare_module.CloudflareTransientError):
         engine.check_connection()
+
+
+def test_connection_probe_does_not_treat_unrelated_400_as_ready(monkeypatch):
+    monkeypatch.setattr(
+        cloudflare_module,
+        "get_credentials",
+        lambda: ("test-account", "test-token"),
+    )
+    engine = CloudflareEngine(
+        session=ProbeSession(FakeResponse(
+            400,
+            {"success": False, "errors": [{"message": "unknown model identifier"}]},
+        ))
+    )
+
+    result = engine.check_connection()
+
+    assert result["connected"] is True
+    assert result["ready"] is False
+    assert "unexpected HTTP 400" in result["message"]
+
+
+def test_connection_probe_maps_server_error_to_transient_error(monkeypatch):
+    monkeypatch.setattr(
+        cloudflare_module,
+        "get_credentials",
+        lambda: ("test-account", "test-token"),
+    )
+    engine = CloudflareEngine(
+        session=ProbeSession(FakeResponse(
+            503,
+            {"success": False, "errors": [{"message": "service unavailable"}]},
+        ))
+    )
+
+    with pytest.raises(cloudflare_module.CloudflareTransientError):
+        engine.check_connection()
