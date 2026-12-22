@@ -6,3 +6,6 @@ requests>=2.31.0
 python-dotenv>=1.0.0
 keyring>=24.0.0
 customtkinter>=5.2.0
+
+# Native file drag and drop for the GUI.
+tkinterdnd2>=0.4.2

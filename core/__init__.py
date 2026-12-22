@@ -11,6 +11,22 @@ from core.exceptions import (
     TranscriptionError,
 )
 from core.models import Segment, SubtitleDocument, TranscriptionResult
+from core.projects import (
+    backup_subtitle_file,
+    build_resume_fingerprint,
+    load_resume_checkpoint,
+    resume_checkpoint_matches,
+    save_resume_checkpoint,
+    create_project,
+    create_project_backup,
+    default_projects_root,
+    export_project_zip,
+    list_projects,
+    open_project,
+    save_project_checkpoint,
+    search_projects,
+    update_project,
+)
 
 __all__ = [
     "AnimeSubtitleError",
@@ -24,4 +40,18 @@ __all__ = [
     "Segment",
     "SubtitleDocument",
     "TranscriptionResult",
+    "backup_subtitle_file",
+    "build_resume_fingerprint",
+    "load_resume_checkpoint",
+    "resume_checkpoint_matches",
+    "save_resume_checkpoint",
+    "create_project",
+    "create_project_backup",
+    "default_projects_root",
+    "export_project_zip",
+    "list_projects",
+    "open_project",
+    "save_project_checkpoint",
+    "search_projects",
+    "update_project",
 ]

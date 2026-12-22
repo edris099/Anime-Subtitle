@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import shutil
 import subprocess
 from dataclasses import dataclass
 
@@ -170,3 +171,149 @@ def get_model_resource_warning(model_size: str, device: str) -> str:
             )
 
     return ""
+
+# Approximate planning figures for the Faster-Whisper model families used here.
+# These are advisory estimates, not measured requirements or guarantees.
+_MODEL_PROFILES = {
+    "tiny": {"download_mb": 75, "quality": "Basic", "speed": "Very fast", "ram_gb": 2, "vram_gb": 1.0},
+    "base": {"download_mb": 145, "quality": "Basic–medium", "speed": "Fast", "ram_gb": 3, "vram_gb": 1.5},
+    "small": {"download_mb": 490, "quality": "Medium", "speed": "Moderate", "ram_gb": 4, "vram_gb": 2.5},
+    "medium": {"download_mb": 1550, "quality": "High", "speed": "Slow", "ram_gb": 8, "vram_gb": 5.0},
+    "large-v3": {"download_mb": 3150, "quality": "Highest", "speed": "Very slow", "ram_gb": 12, "vram_gb": 10.0},
+}
+
+
+def get_model_profile(model_size: str) -> dict[str, object]:
+    """Return approximate comparison figures; all resource figures are estimates."""
+    key = str(model_size).strip().lower()
+    if key not in _MODEL_PROFILES:
+        raise ValueError(f"Unsupported model size: {model_size!r}")
+    return {"model_size": key, **_MODEL_PROFILES[key], "estimates": True}
+
+
+def assess_model_compatibility(
+    model_size: str,
+    device: str,
+    *,
+    ram_gb: float | None = None,
+    vram_gb: float | None = None,
+    device_available: bool | None = None,
+) -> dict[str, object]:
+    """Assess a model conservatively using detected resources and advisory estimates."""
+    profile = get_model_profile(model_size)
+    normalized_device = str(device).strip().lower()
+    if normalized_device not in {"cpu", "cuda"}:
+        return {"status": "incompatible", "reason": f"Unsupported device: {device}"}
+
+    if device_available is None:
+        device_available = get_device_capabilities(normalized_device).available
+    if not device_available:
+        return {
+            "status": "incompatible",
+            "reason": (
+                "CPU runtime unavailable." if normalized_device == "cpu"
+                else "CUDA runtime/GPU is unavailable."
+            ),
+        }
+
+    if ram_gb is None:
+        ram_gb = get_total_ram_gb()
+    if ram_gb is not None and ram_gb < float(profile["ram_gb"]):
+        return {
+            "status": "incompatible",
+            "reason": f"Estimated system RAM need: {profile['ram_gb']} GB; detected: {ram_gb:g} GB.",
+        }
+    if normalized_device == "cuda":
+        if vram_gb is None:
+            vram_gb = get_cuda_memory_gb()
+        if vram_gb is None:
+            return {
+                "status": "unknown",
+                "reason": "GPU memory could not be detected; verify available VRAM manually.",
+            }
+        if vram_gb < float(profile["vram_gb"]):
+            return {
+                "status": "incompatible",
+                "reason": f"Estimated VRAM need: {profile['vram_gb']:g} GB; detected: {vram_gb:g} GB.",
+            }
+    elif ram_gb is None:
+        return {
+            "status": "unknown",
+            "reason": "System RAM could not be detected; verify available memory manually.",
+        }
+
+    return {
+        "status": "compatible",
+        "reason": "Detected resources meet the model's approximate planning estimate.",
+    }
+
+
+def recommend_installed_model(
+    inventory: list[dict[str, object]],
+    device: str,
+    compute_type: str,
+    *,
+    ram_gb: float | None = None,
+    vram_gb: float | None = None,
+) -> tuple[str | None, dict[str, dict[str, object]]]:
+    """Recommend the highest-quality healthy installed model with confirmed compatibility."""
+    try:
+        validate_device_selection(device, compute_type)
+        device_available = True
+    except RuntimeError:
+        device_available = False
+
+    assessments: dict[str, dict[str, object]] = {}
+    candidates: list[str] = []
+    for item in inventory:
+        model_size = str(item.get("model_size", ""))
+        if model_size not in _MODEL_PROFILES:
+            continue
+        if not item.get("installed") or not item.get("healthy"):
+            continue
+        assessment = assess_model_compatibility(
+            model_size,
+            device,
+            ram_gb=ram_gb,
+            vram_gb=vram_gb,
+            device_available=device_available,
+        )
+        assessments[model_size] = assessment
+        if assessment["status"] == "compatible":
+            candidates.append(model_size)
+
+    # Model profile order is deliberately from lowest to highest quality.
+    recommendation = candidates[-1] if candidates else None
+    return recommendation, assessments
+
+
+def get_disk_space_warning(
+    path: str | os.PathLike[str],
+    media_size_bytes: int,
+    *,
+    free_bytes: int | None = None,
+) -> str:
+    """Return an advisory warning when the project volume looks short on space.
+
+    The estimate is deliberately conservative and heuristic: two times the
+    source size plus a 512 MiB working reserve. It is not a guarantee of the
+    actual temporary-space requirement.
+    """
+    if isinstance(media_size_bytes, bool) or not isinstance(media_size_bytes, int):
+        raise ValueError("media_size_bytes must be a non-negative integer.")
+    if media_size_bytes < 0:
+        raise ValueError("media_size_bytes must be a non-negative integer.")
+    try:
+        available = shutil.disk_usage(path).free if free_bytes is None else int(free_bytes)
+    except OSError:
+        return "Free disk space could not be checked. Verify that the project drive has enough space."
+    required = max(512 * 1024 * 1024, media_size_bytes * 2 + 512 * 1024 * 1024)
+    if available >= required:
+        return ""
+    return (
+        "The project drive may not have enough free space. "
+        f"Available: {available / (1024 ** 3):.1f} GB; "
+        f"estimated working reserve: {required / (1024 ** 3):.1f} GB. "
+        "This is a conservative estimate, not a guarantee. Free disk space "
+        "or continue only if you have checked the drive."
+    )

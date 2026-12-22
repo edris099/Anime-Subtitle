@@ -8,11 +8,10 @@ The engine consumes pre-split audio chunks (produced by
 ``utils.audio.split_audio``) so the calling layer controls chunk length and
 overlap uniformly for every engine.
 
-Transient failures (timeouts, connection errors, HTTP 5xx) are retried a
-small number of times with exponential backoff. Sleep during retries is
-cancellable so the GUI's Cancel button works promptly even while waiting.
-HTTP 429 (rate limit) and 4xx errors propagate immediately so the caller can
-stop the whole job.
+Transient failures (timeouts, connection errors, HTTP 5xx) are retried
+using the configured retry count (five retries by default) and exponential
+backoff. Sleep during retries is cancellable. HTTP 429 and non-transient 4xx
+errors propagate immediately.
 """
 
 from __future__ import annotations
@@ -32,21 +31,27 @@ from engines.base import TranscriptionEngine
 from core.models import Segment, TranscriptionResult
 from core.exceptions import OperationCancelledError, TranscriptionError
 
-from config import CLOUDFLARE_API_URL
+from config import (
+    CLOUDFLARE_API_URL,
+    CLOUDFLARE_CONNECT_TIMEOUT_SECONDS,
+    CLOUDFLARE_READ_TIMEOUT_SECONDS,
+    CLOUDFLARE_RETRY_COUNT,
+)
 from utils.logger import get_logger
 from utils.security import get_credentials
 
 _logger = get_logger("engines.cloudflare")
 
 
-DEFAULT_TIMEOUT = (15, 180)
+DEFAULT_TIMEOUT = (CLOUDFLARE_CONNECT_TIMEOUT_SECONDS, CLOUDFLARE_READ_TIMEOUT_SECONDS)
+DEFAULT_RETRY_COUNT = CLOUDFLARE_RETRY_COUNT
+TRANSIENT_RETRY_DELAYS: tuple[float, ...] = (2.0, 5.0, 10.0, 20.0, 30.0)
 MIN_FUZZY_TEXT_LENGTH = 8
 POSSIBLE_DUPLICATE_SIMILARITY = 0.75
 MIN_OVERLAP_RATIO = 0.50
 WORD_TIMING_COVERAGE_ADVANTAGE = 1.10
 HIGH_TIME_OVERLAP_RATIO = 0.85
 
-TRANSIENT_RETRY_DELAYS: tuple[float, ...] = (2.0, 5.0)
 TRANSIENT_HTTP_STATUSES = frozenset({500, 502, 503, 504})
 RETRY_SLEEP_POLL_SECONDS = 0.5
 
@@ -65,6 +70,10 @@ class CloudflareAPIError(CloudflareError):
     def __init__(self, message: str, status_code: int | None = None):
         super().__init__(message)
         self.status_code = status_code
+
+
+class CloudflareTransientError(CloudflareAPIError):
+    """A network/temporary service failure remaining after configured retries."""
 
 
 class CloudflareAuthenticationError(CloudflareAPIError):
@@ -397,6 +406,7 @@ class CloudflareEngine(TranscriptionEngine):
     def __init__(
         self,
         timeout: int | float | tuple[float, float] = DEFAULT_TIMEOUT,
+        retry_count: int = DEFAULT_RETRY_COUNT,
         session: requests.Session | None = None,
     ) -> None:
         raw_timeouts = timeout if isinstance(timeout, tuple) else (timeout,)
@@ -414,8 +424,16 @@ class CloudflareEngine(TranscriptionEngine):
         ):
             raise ValueError("timeout values must be finite and positive.")
 
+        if (
+            isinstance(retry_count, bool)
+            or not isinstance(retry_count, int)
+            or not 0 <= retry_count <= 10
+        ):
+            raise ValueError("retry_count must be an integer between 0 and 10.")
+
         self.last_report: dict[str, Any] | None = None
         self.timeout = timeout
+        self.retry_count = retry_count
         self.session = session or requests.Session()
         self._url: str | None = None
         self._headers: dict[str, str] | None = None
@@ -485,6 +503,8 @@ class CloudflareEngine(TranscriptionEngine):
         initial_prompt: str | None = None,
         on_chunk_done: Callable[[], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
+        completed_chunks: list[dict[str, Any]] | None = None,
+        on_chunk_result: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         if language is not None:
             _logger.warning(
@@ -514,10 +534,31 @@ class CloudflareEngine(TranscriptionEngine):
         if not chunk_list:
             raise ValueError("No audio chunks were provided.")
 
+        completed_by_index: dict[int, dict[str, Any]] = {}
+        for checkpoint_record in completed_chunks or []:
+            if not isinstance(checkpoint_record, dict):
+                continue
+            checkpoint_index = checkpoint_record.get("index")
+            if (
+                isinstance(checkpoint_index, int)
+                and not isinstance(checkpoint_index, bool)
+                and 0 <= checkpoint_index < len(chunk_list)
+            ):
+                completed_by_index[checkpoint_index] = checkpoint_record
+
         all_segments: list[dict[str, Any]] = []
         errors: list[dict[str, Any]] = []
         chunk_reports: list[dict[str, Any]] = []
-        chunks_processed = 0
+        chunks_processed = len(completed_by_index)
+        for checkpoint_record in completed_by_index.values():
+            saved_segments = checkpoint_record.get("segments")
+            saved_report = checkpoint_record.get("report")
+            if isinstance(saved_segments, list):
+                all_segments.extend(
+                    dict(item) for item in saved_segments if isinstance(item, dict)
+                )
+            if isinstance(saved_report, dict):
+                chunk_reports.append(dict(saved_report))
 
         _logger.info(
             "Cloudflare transcribe_chunks started: %d chunks", len(chunk_list)
@@ -532,6 +573,14 @@ class CloudflareEngine(TranscriptionEngine):
                     raise
                 except Exception:
                     pass
+
+            if index in completed_by_index:
+                if callable(on_chunk_done):
+                    try:
+                        on_chunk_done()
+                    except Exception:
+                        pass
+                continue
 
             chunk_path_str: str | None = None
 
@@ -557,7 +606,7 @@ class CloudflareEngine(TranscriptionEngine):
                 all_segments.extend(chunk_segments)
                 chunks_processed += 1
 
-                chunk_reports.append({
+                success_report = {
                     "chunk": index,
                     "language_mode": "auto",
                     "language": None,
@@ -565,12 +614,33 @@ class CloudflareEngine(TranscriptionEngine):
                     "raw_segment_count": raw_count,
                     "segment_count": len(chunk_segments),
                     "status": "success",
-                })
+                }
+                chunk_reports.append(success_report)
+                checkpoint_record = {
+                    "index": index,
+                    "start": chunk_start,
+                    "end": chunk_end,
+                    "segments": [dict(item) for item in chunk_segments],
+                    "report": success_report,
+                }
+                completed_by_index[index] = checkpoint_record
+                if callable(on_chunk_result):
+                    try:
+                        on_chunk_result(checkpoint_record)
+                    except Exception as checkpoint_error:
+                        _logger.error(
+                            "Could not persist checkpoint for chunk %d: %s",
+                            index,
+                            checkpoint_error,
+                        )
 
             except OperationCancelledError:
                 raise
             except (CloudflareConfigurationError, CloudflareAuthenticationError) as exc:
                 _logger.error("Cloudflare auth/config failed: %s", exc)
+                raise
+            except CloudflareTransientError:
+                # Abort so the orchestrator can switch to a compatible local model.
                 raise
             except CloudflareAPIError as exc:
                 if exc.status_code == 429:
@@ -648,6 +718,9 @@ class CloudflareEngine(TranscriptionEngine):
             "segments": deduplicated,
             "chunk_reports": chunk_reports,
             "errors": errors,
+            "completed_chunks": [
+                completed_by_index[index] for index in sorted(completed_by_index)
+            ],
             "summary": summary,
         }
 
@@ -742,7 +815,10 @@ class CloudflareEngine(TranscriptionEngine):
 
         self._prepare_credentials()
 
-        attempts: list[float] = [0.0] + list(TRANSIENT_RETRY_DELAYS)
+        attempts = [0.0] + [
+            TRANSIENT_RETRY_DELAYS[min(index, len(TRANSIENT_RETRY_DELAYS) - 1)]
+            for index in range(self.retry_count)
+        ]
         response: requests.Response | None = None
         last_network_error: Exception | None = None
 
@@ -770,8 +846,9 @@ class CloudflareEngine(TranscriptionEngine):
                         len(attempts),
                     )
                     continue
-                raise CloudflareAPIError(
-                    "Cloudflare request timed out. Try again or use smaller audio chunks."
+                raise CloudflareTransientError(
+                    "Cloudflare request timed out after configured retries. "
+                    "The connection may be unavailable."
                 ) from exc
             except requests.RequestException as exc:
                 last_network_error = exc
@@ -783,8 +860,9 @@ class CloudflareEngine(TranscriptionEngine):
                         exc.__class__.__name__,
                     )
                     continue
-                raise CloudflareAPIError(
-                    f"Could not connect to Cloudflare: {exc.__class__.__name__}."
+                raise CloudflareTransientError(
+                    f"Could not connect to Cloudflare after configured retries: "
+                    f"{exc.__class__.__name__}."
                 ) from exc
 
             if (
@@ -804,11 +882,11 @@ class CloudflareEngine(TranscriptionEngine):
 
         if response is None:
             if isinstance(last_network_error, Exception):
-                raise CloudflareAPIError(
-                    f"Could not connect to Cloudflare: "
+                raise CloudflareTransientError(
+                    f"Could not connect to Cloudflare after configured retries: "
                     f"{last_network_error.__class__.__name__}."
                 ) from last_network_error
-            raise CloudflareAPIError("Cloudflare request failed after retries.")
+            raise CloudflareTransientError("Cloudflare request failed after configured retries.")
 
         try:
             payload = response.json()
@@ -821,6 +899,8 @@ class CloudflareEngine(TranscriptionEngine):
             message = self._format_api_errors(payload, response.status_code)
             if response.status_code in (401, 403):
                 raise CloudflareAuthenticationError(message, response.status_code)
+            if response.status_code in TRANSIENT_HTTP_STATUSES:
+                raise CloudflareTransientError(message, response.status_code)
             raise CloudflareAPIError(message, response.status_code)
 
         if not isinstance(payload, dict):
@@ -1044,6 +1124,95 @@ class CloudflareEngine(TranscriptionEngine):
             )
         finally:
             cleanup_chunks(chunks)
+
+    def check_connection(self) -> dict[str, Any]:
+        """Probe the configured inference endpoint without sending user media.
+
+        An empty request body exercises DNS/TLS, account routing, token
+        authorization, and endpoint availability. HTTP 400 is the expected
+        response for an empty audio payload and confirms the endpoint was
+        reached and accepted the request far enough to validate its input.
+        """
+        self._prepare_credentials()
+        started = time.perf_counter()
+        try:
+            response = self.session.post(
+                self._url,
+                headers=self._headers,
+                data=b"",
+                timeout=self.timeout,
+            )
+        except requests.Timeout as exc:
+            raise CloudflareTransientError(
+                "Cloudflare connection test timed out. Check the network and timeout settings."
+            ) from exc
+        except requests.RequestException as exc:
+            raise CloudflareTransientError(
+                "Could not reach Cloudflare during the connection test: "
+                f"{exc.__class__.__name__}."
+            ) from exc
+
+        elapsed_ms = round((time.perf_counter() - started) * 1000)
+        status = int(response.status_code)
+        try:
+            payload = response.json()
+        except (TypeError, ValueError):
+            payload = {}
+
+        if status in (401, 403):
+            raise CloudflareAuthenticationError(
+                self._format_api_errors(payload, status), status
+            )
+        if status in TRANSIENT_HTTP_STATUSES:
+            raise CloudflareTransientError(
+                self._format_api_errors(payload, status), status
+            )
+        if status == 429:
+            return {
+                "connected": True,
+                "ready": False,
+                "status_code": status,
+                "latency_ms": elapsed_ms,
+                "message": "Cloudflare is reachable, but the API is rate-limiting requests.",
+            }
+        if status == 400:
+            detail = self._format_api_errors(payload, status)
+            expected_empty_payload_error = any(
+                marker in detail.casefold()
+                for marker in ("audio", "empty", "payload", "input")
+            )
+            return {
+                "connected": True,
+                "ready": expected_empty_payload_error,
+                "status_code": status,
+                "latency_ms": elapsed_ms,
+                "message": (
+                    "Cloudflare endpoint reached and credentials accepted. "
+                    "The HTTP 400 response is expected for the empty test payload; "
+                    "no user audio was uploaded."
+                    if expected_empty_payload_error
+                    else "Cloudflare responded, but the endpoint returned an unexpected "
+                    f"HTTP 400 response: {detail}"
+                ),
+            }
+        if not response.ok:
+            raise CloudflareAPIError(
+                self._format_api_errors(payload, status), status
+            )
+        if isinstance(payload, dict) and payload.get("success") is False:
+            raise CloudflareAPIError(
+                self._format_api_errors(payload, status), status
+            )
+        return {
+            "connected": True,
+            "ready": True,
+            "status_code": status,
+            "latency_ms": elapsed_ms,
+            "message": (
+                "Cloudflare endpoint responded successfully. "
+                "No user audio was uploaded."
+            ),
+        }
 
     def close(self) -> None:
         self.session.close()

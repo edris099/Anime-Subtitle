@@ -94,17 +94,24 @@ class TranscriptionPipeline:
         initial_prompt: str | None = None,
         on_chunk_done: Callable[[], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
+        completed_chunks: list[dict[str, Any]] | None = None,
+        on_chunk_result: Callable[[dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         """Transcribe chunks and return a normalized diagnostic report."""
         self._check_cancelled(should_cancel)
 
-        report = self.engine.transcribe_chunks(
-            chunks,
-            language=language,
-            initial_prompt=initial_prompt,
-            on_chunk_done=on_chunk_done,
-            should_cancel=should_cancel,
-        )
+        engine_kwargs: dict[str, Any] = {
+            "language": language,
+            "initial_prompt": initial_prompt,
+            "on_chunk_done": on_chunk_done,
+            "should_cancel": should_cancel,
+        }
+        if completed_chunks is not None:
+            engine_kwargs["completed_chunks"] = completed_chunks
+        if on_chunk_result is not None:
+            engine_kwargs["on_chunk_result"] = on_chunk_result
+
+        report = self.engine.transcribe_chunks(chunks, **engine_kwargs)
 
         self._check_cancelled(should_cancel)
 
@@ -114,7 +121,12 @@ class TranscriptionPipeline:
             )
 
         result = dict(report)
-        result["segments"] = self._normalize_segments(
-            result.get("segments", [])
-        )
+        engine_segments = result.get("segments", [])
+        if isinstance(engine_segments, (list, tuple)):
+            # Keep the original engine transcript for TXT export and auditing.
+            result["raw_segments"] = [
+                dict(item) if isinstance(item, Mapping) else item
+                for item in engine_segments
+            ]
+        result["segments"] = self._normalize_segments(engine_segments)
         return result

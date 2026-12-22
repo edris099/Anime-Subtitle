@@ -232,6 +232,7 @@ def extract_audio(
     video_path: str | Path,
     output_path: str | Path | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    audio_stream_index: int | None = None,
 ) -> Path:
     """Extract mono 16 kHz PCM audio without ever replacing an existing file.
 
@@ -246,7 +247,12 @@ def extract_audio(
     if not video.is_file():
         raise ValueError(f"Selected path is not a file: {video}")
     if video.stat().st_size == 0:
-        raise ValueError(f"Video file is empty: {video}")
+        raise ValueError(f"Media file is empty: {video}")
+    if audio_stream_index is not None:
+        if isinstance(audio_stream_index, bool) or not isinstance(audio_stream_index, int):
+            raise TypeError("audio_stream_index must be an integer or None.")
+        if audio_stream_index < 0:
+            raise ValueError("audio_stream_index cannot be negative.")
 
     if output_path is None:
         destination = OUTPUT_DIR / f"{video.stem}_audio_{os.urandom(8).hex()}.wav"
@@ -281,13 +287,17 @@ def extract_audio(
         "-loglevel", "error",
         "-y",
         "-i", str(video),
+    ]
+    if audio_stream_index is not None:
+        command.extend(["-map", f"0:{audio_stream_index}"])
+    command.extend([
         "-vn",
         "-ac", "1",
         "-ar", str(AUDIO_SAMPLE_RATE),
         "-c:a", "pcm_s16le",
         "-f", "wav",
         str(temporary),
-    ]
+    ])
 
     try:
         returncode, _, stderr = _run_cancellable(
@@ -345,9 +355,9 @@ def split_audio(
         to ``config.OUTPUT_DIR``. Tests pass ``tmp_path`` so the real outputs
         directory is not polluted.
     should_cancel:
-        Polled before each chunk is created. Returning True aborts the split,
-        deletes every chunk already produced, and raises
-        ``OperationCancelledError``.
+        Polled before each chunk is created. Returning True aborts the split
+        and raises ``OperationCancelledError``. Successfully created chunks
+        are retained for inspection and explicit user-managed cleanup.
     """
     audio = Path(audio_path).expanduser()
     if not audio.exists():
@@ -395,19 +405,6 @@ def split_audio(
     chunks: list[dict[str, object]] = []
     start = 0.0
     index = 0
-
-    def _cleanup_partial() -> None:
-        for chunk in chunks:
-            path = chunk.get("path")
-            if isinstance(path, Path):
-                try:
-                    path.unlink(missing_ok=True)
-                except OSError:
-                    pass
-        try:
-            chunk_dir.rmdir()
-        except OSError:
-            pass
 
     try:
         while start < duration - 1e-6:
@@ -467,7 +464,8 @@ def split_audio(
 
             start += step
     except BaseException:
-        _cleanup_partial()
+        # Preserve already completed chunks. A later explicit project cleanup
+        # can remove them after the user reviews the retained work.
         raise
 
     if not chunks:
