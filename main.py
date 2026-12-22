@@ -26,13 +26,14 @@ from config import (
 from core.exceptions import OperationCancelledError
 from core.projects import build_resume_fingerprint, resume_checkpoint_matches
 from core.pipeline import TranscriptionPipeline
-from engines.cloudflare import CloudflareEngine
+from engines.cloudflare import CloudflareEngine, CloudflareTransientError
 from engines.offline import OfflineEngine
 from subtitle.srt import save_srt
 from subtitle.txt import save_txt
 from subtitle.vtt import save_vtt
 from subtitle.quality import analyze_subtitles
 from utils.audio import extract_audio, split_audio
+from utils.model_manager import find_cached_model
 from utils.logger import get_logger, setup_logging
 
 MODULE_IMPORT_SECONDS = time.perf_counter() - _MODULE_IMPORT_STARTED
@@ -207,6 +208,9 @@ def process_video(
         checkpoint_callback: Callable[[dict[str, Any] | None], None] | None = None,
         review_callback: Callable[[dict[str, Any]], bool] | None = None,
         project_path: str | Path | None = None,
+        cloudflare_retry_count: int = 5,
+        cloudflare_connect_timeout: float = 15.0,
+        cloudflare_read_timeout: float = 180.0,
 ) -> dict[str, Any]:
     """Transcribe a video and save a new SRT file.
 
@@ -507,19 +511,97 @@ def process_video(
                 total_chunks,
                 len(completed_records),
             )
-            with CloudflareEngine() as cloudflare_engine:
-                with tracker.measure("cloudflare_transcription"):
-                    result = TranscriptionPipeline(cloudflare_engine).run(
-                        chunks,
-                        on_chunk_done=chunk_callback,
-                        should_cancel=should_cancel,
-                        completed_chunks=(
-                            list(completed_records.values()) if completed_records else None
-                        ),
-                        on_chunk_result=(
-                            on_chunk_result if callable(checkpoint_callback) else None
-                        ),
-                    )
+            fallback_reason: str | None = None
+            try:
+                with CloudflareEngine(
+                    timeout=(cloudflare_connect_timeout, cloudflare_read_timeout),
+                    retry_count=cloudflare_retry_count,
+                ) as cloudflare_engine:
+                    with tracker.measure("cloudflare_transcription"):
+                        result = TranscriptionPipeline(cloudflare_engine).run(
+                            chunks,
+                            on_chunk_done=chunk_callback,
+                            should_cancel=should_cancel,
+                            completed_chunks=(
+                                list(completed_records.values()) if completed_records else None
+                            ),
+                            on_chunk_result=(
+                                on_chunk_result if callable(checkpoint_callback) else None
+                            ),
+                        )
+            except CloudflareTransientError as cloud_error:
+                check_cancel("offline fallback")
+                try:
+                    cached_model = find_cached_model(model_size)
+                except Exception as model_error:
+                    raise RuntimeError(
+                        "Cloudflare became unavailable after its retry limit, and the "
+                        f"selected offline model could not be validated: {model_error}"
+                    ) from cloud_error
+                if cached_model is None:
+                    raise RuntimeError(
+                        "Cloudflare became unavailable after its retry limit. No "
+                        f"compatible local '{model_size}' model is installed; install "
+                        "a model with explicit consent or restart using Offline."
+                    ) from cloud_error
+
+                fallback_reason = str(cloud_error)
+                logger.warning(
+                    "Cloudflare unavailable after retries; switching to installed "
+                    "offline model '%s'.",
+                    model_size,
+                )
+                notify("engine_fallback", 0, 0)
+                engine_name = "offline"
+                effective_language = _resolve_language(engine_name, language)
+                fingerprint_settings.update({
+                    "engine": "offline",
+                    "model_size": model_size,
+                    "device": device,
+                    "compute_type": compute_type,
+                    "language": effective_language,
+                    "initial_prompt": initial_prompt,
+                })
+                fingerprint = build_resume_fingerprint(video, fingerprint_settings)
+                checkpoint_state["fingerprint"] = fingerprint
+                checkpoint_state["completed_chunks"] = [
+                    completed_records[index] for index in sorted(completed_records)
+                ]
+                persist_checkpoint(dict(checkpoint_state))
+
+                offline_engine = OfflineEngine(
+                    model_size=model_size,
+                    device=device,
+                    compute_type=compute_type,
+                )
+                try:
+                    notify("offline_model_loading", 0, 0)
+                    with tracker.measure("offline_model_loading"):
+                        offline_engine.load_model()
+                    check_cancel("offline fallback transcription")
+                    with tracker.measure("offline_transcription"):
+                        result = TranscriptionPipeline(offline_engine).run(
+                            chunks,
+                            language=effective_language,
+                            initial_prompt=initial_prompt,
+                            on_chunk_done=chunk_callback,
+                            should_cancel=should_cancel,
+                            completed_chunks=(
+                                list(completed_records.values()) if completed_records else None
+                            ),
+                            on_chunk_result=(
+                                on_chunk_result if callable(checkpoint_callback) else None
+                            ),
+                        )
+                finally:
+                    try:
+                        offline_engine.unload_model()
+                    except Exception:
+                        pass
+                    del offline_engine
+                    gc.collect()
+                result["engine_fallback"] = True
+                result["fallback_reason"] = fallback_reason
     except Exception:
         # If all chunks were checkpointed but the engine failed before export,
         # there is nothing useful left to resume; avoid a permanent no-op run.
