@@ -271,8 +271,14 @@ def extract_pgs_subtitle_track(
     ocr_language: str,
     output_dir: str | Path | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    project_path: str | Path | None = None,
 ) -> Path:
-    """Convert one embedded PGS image track to an editable SRT using pgsrip OCR."""
+    """Convert one embedded PGS image track to editable SRT using pgsrip OCR.
+
+    The SUP and OCR intermediates are retained in the active project's temp/
+    folder when project_path is supplied, so cancellation and failures remain
+    inspectable and can be removed through explicit project cleanup.
+    """
     if isinstance(subtitle_stream_index, bool) or not isinstance(subtitle_stream_index, int):
         raise TypeError("subtitle_stream_index must be an integer.")
     if subtitle_stream_index < 0:
@@ -317,7 +323,17 @@ def extract_pgs_subtitle_track(
     directory = directory.expanduser().resolve()
     directory.mkdir(parents=True, exist_ok=True)
 
-    work_dir = Path(tempfile.mkdtemp(prefix=".animesubtitle_pgs_", dir=directory))
+    if project_path is not None:
+        project_root = Path(project_path).expanduser().resolve()
+        if not (project_root / "project.json").is_file():
+            raise ValueError("The active project path does not contain project.json.")
+        work_parent = project_root / "temp"
+    elif directory.name.casefold() == "exports" and (directory.parent / "project.json").is_file():
+        work_parent = directory.parent / "temp"
+    else:
+        work_parent = directory
+    work_parent.mkdir(parents=True, exist_ok=True)
+    work_dir = Path(tempfile.mkdtemp(prefix="pgs_ocr_", dir=work_parent))
     safe_language = language.lower()
     sup_path = work_dir / f"track_{subtitle_stream_index}.{safe_language}.sup"
     try:
@@ -406,4 +422,5 @@ def extract_pgs_subtitle_track(
         finally:
             temporary_output.unlink(missing_ok=True)
     finally:
-        shutil.rmtree(work_dir, ignore_errors=True)
+        # Keep SUP/OCR intermediates for inspection and explicit cleanup.
+        pass
