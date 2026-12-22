@@ -52,8 +52,8 @@ Never commit or paste real credentials into source files, logs, screenshots, or 
 ## Paths
 
 - Generated audio, chunks, logs, and subtitles are placed under `outputs/` by default.
-- Use the GUI Output field to choose another SRT destination.
-- Temporary chunk files are cleaned after processing.
+- Use the GUI Output field to choose another destination for SRT or WebVTT subtitles.
+- Extracted audio and completed chunks are preserved after processing, cancellation, or failure. Review temporary files before manually deleting them.
 - The repository's `.gitignore` excludes generated files and local environment configuration.
 
 ## Dependency compatibility
