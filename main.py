@@ -311,56 +311,61 @@ def process_video(
     logger.info("Audio split into %d chunks", len(chunks))
 
     total_chunks = len(chunks)
-    fingerprint_settings = {
-        "engine": engine_name,
-        "model_size": model_size if engine_name == "offline" else None,
-        "device": device if engine_name == "offline" else None,
-        "compute_type": compute_type if engine_name == "offline" else None,
-        "language": effective_language if engine_name == "offline" else None,
-        "chunk_length": chunk_length,
-        "overlap": overlap,
-        "audio_stream_index": audio_stream_index,
-    }
-    fingerprint = build_resume_fingerprint(video, fingerprint_settings)
-
-    completed_records: dict[int, dict[str, Any]] = {}
-    if resume_checkpoint is not None:
-        if not resume_checkpoint_matches(resume_checkpoint, fingerprint):
-            raise ValueError(
-                "The saved resume checkpoint does not match this media file or "
-                "the selected transcription settings. Clear the checkpoint and "
-                "start a new transcription."
-            )
-        raw_completed = resume_checkpoint.get("completed_chunks")
-        if not isinstance(raw_completed, list):
-            raise ValueError("The saved resume checkpoint has invalid chunk records.")
-        for record in raw_completed:
-            if not isinstance(record, dict):
-                raise ValueError("The saved resume checkpoint contains an invalid chunk.")
-            index = record.get("index")
-            if (
-                isinstance(index, bool)
-                or not isinstance(index, int)
-                or index < 0
-                or index >= total_chunks
-                or not isinstance(record.get("segments"), list)
-                or not isinstance(record.get("report"), dict)
-            ):
-                raise ValueError("The saved resume checkpoint contains an invalid chunk record.")
-            chunk = chunks[index]
-            try:
-                saved_start = float(record.get("start"))
-                saved_end = float(record.get("end"))
-                actual_start = float(chunk["start"])
-                actual_end = float(chunk["end"])
-            except (TypeError, ValueError, KeyError) as exc:
-                raise ValueError("The saved resume checkpoint has invalid chunk timing.") from exc
-            if abs(saved_start - actual_start) > 0.002 or abs(saved_end - actual_end) > 0.002:
+    try:
+        fingerprint_settings = {
+            "engine": engine_name,
+            "model_size": model_size if engine_name == "offline" else None,
+            "device": device if engine_name == "offline" else None,
+            "compute_type": compute_type if engine_name == "offline" else None,
+            "language": effective_language if engine_name == "offline" else None,
+            "chunk_length": chunk_length,
+            "overlap": overlap,
+            "audio_stream_index": audio_stream_index,
+        }
+        fingerprint = build_resume_fingerprint(video, fingerprint_settings)
+    
+        completed_records: dict[int, dict[str, Any]] = {}
+        if resume_checkpoint is not None:
+            if not resume_checkpoint_matches(resume_checkpoint, fingerprint):
                 raise ValueError(
-                    "The saved resume checkpoint chunk boundaries do not match "
-                    "the newly extracted media chunks."
+                    "The saved resume checkpoint does not match this media file or "
+                    "the selected transcription settings. Clear the checkpoint and "
+                    "start a new transcription."
                 )
-            completed_records[index] = record
+            raw_completed = resume_checkpoint.get("completed_chunks")
+            if not isinstance(raw_completed, list):
+                raise ValueError("The saved resume checkpoint has invalid chunk records.")
+            for record in raw_completed:
+                if not isinstance(record, dict):
+                    raise ValueError("The saved resume checkpoint contains an invalid chunk.")
+                index = record.get("index")
+                if (
+                    isinstance(index, bool)
+                    or not isinstance(index, int)
+                    or index < 0
+                    or index >= total_chunks
+                    or not isinstance(record.get("segments"), list)
+                    or not isinstance(record.get("report"), dict)
+                ):
+                    raise ValueError("The saved resume checkpoint contains an invalid chunk record.")
+                chunk = chunks[index]
+                try:
+                    saved_start = float(record.get("start"))
+                    saved_end = float(record.get("end"))
+                    actual_start = float(chunk["start"])
+                    actual_end = float(chunk["end"])
+                except (TypeError, ValueError, KeyError) as exc:
+                    raise ValueError("The saved resume checkpoint has invalid chunk timing.") from exc
+                if abs(saved_start - actual_start) > 0.002 or abs(saved_end - actual_end) > 0.002:
+                    raise ValueError(
+                        "The saved resume checkpoint chunk boundaries do not match "
+                        "the newly extracted media chunks."
+                    )
+                completed_records[index] = record
+    
+        except BaseException:
+        cleanup_chunks(chunks)
+        raise
 
     checkpoint_state: dict[str, Any] = {
         "version": 1,
