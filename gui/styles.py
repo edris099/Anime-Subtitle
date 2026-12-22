@@ -7,20 +7,20 @@ import customtkinter as ctk
 from config import GUI_APPEARANCE, GUI_THEME
 
 
-COLOR_BG_DARK = "#111418"
+COLOR_BG_DARK = "#0c0f16"
 COLOR_BG_LIGHT = "#f4f5f7"
 
-COLOR_PANEL_DARK = "#1a1d23"
+COLOR_PANEL_DARK = "#191d27"
 COLOR_PANEL_LIGHT = "#ffffff"
 
-COLOR_ACCENT = "#3b82f6"
-COLOR_ACCENT_HOVER = "#2563eb"
+COLOR_ACCENT = "#8b5cf6"
+COLOR_ACCENT_HOVER = "#7c3aed"
 COLOR_ACCENT_DISABLED = "#4b5563"
 
 COLOR_SUCCESS = "#22c55e"
 COLOR_WARNING = "#f59e0b"
 COLOR_ERROR = "#ef4444"
-COLOR_INFO = "#38bdf8"
+COLOR_INFO = "#60a5fa"
 
 COLOR_TEXT_DARK = "#f8fafc"
 COLOR_TEXT_LIGHT = "#111827"
@@ -28,10 +28,10 @@ COLOR_TEXT_LIGHT = "#111827"
 COLOR_MUTED_DARK = "#94a3b8"
 COLOR_MUTED_LIGHT = "#6b7280"
 
-COLOR_BORDER_DARK = "#2a2f3a"
+COLOR_BORDER_DARK = "#2b3040"
 COLOR_BORDER_LIGHT = "#d1d5db"
 
-COLOR_LOG_BG_DARK = "#0f1115"
+COLOR_LOG_BG_DARK = "#10131c"
 COLOR_LOG_BG_LIGHT = "#f9fafb"
 
 COLOR_REVIEW_MEDIUM = "#f59e0b"
@@ -72,6 +72,11 @@ def color(name: str) -> str:
     mapping = {
         "bg": (COLOR_BG_LIGHT, COLOR_BG_DARK),
         "panel": (COLOR_PANEL_LIGHT, COLOR_PANEL_DARK),
+        "sidebar": ("#eef0f6", "#121622"),
+        "preview": ("#e5e7eb", "#090c12"),
+        "timeline": ("#f1f3f8", "#141925"),
+        "hover": ("#e5e7eb", "#252b3a"),
+        "accent_hover": (COLOR_ACCENT_HOVER, COLOR_ACCENT_HOVER),
         "text": (COLOR_TEXT_LIGHT, COLOR_TEXT_DARK),
         "muted": (COLOR_MUTED_LIGHT, COLOR_MUTED_DARK),
         "border": (COLOR_BORDER_LIGHT, COLOR_BORDER_DARK),
