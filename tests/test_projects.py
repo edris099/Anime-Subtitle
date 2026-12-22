@@ -95,7 +95,10 @@ def test_project_zip_excludes_temp_and_media_by_default(tmp_path):
     project = create_project("Zip Test", source, tmp_path / "projects")
     project_dir = Path(project["project_path"])
     (project_dir / "exports" / "captions.srt").write_text("sub", encoding="utf-8")
-    (project_dir / "temp" / "chunk.wav").write_bytes(b"temp")
+    (project_dir / "temp" / "cache.bin").write_bytes(b"temp")
+    (project_dir / "audio" / "extracted.wav").write_bytes(b"audio")
+    (project_dir / "chunks" / "run_1").mkdir(parents=True, exist_ok=True)
+    (project_dir / "chunks" / "run_1" / "chunk_000.wav").write_bytes(b"chunk")
 
     no_media_zip = export_project_zip(
         project_dir, tmp_path / "no_media.zip", include_media=False
@@ -103,7 +106,9 @@ def test_project_zip_excludes_temp_and_media_by_default(tmp_path):
     with zipfile.ZipFile(no_media_zip) as archive:
         names = archive.namelist()
     assert any(name.endswith("exports/captions.srt") for name in names)
-    assert not any(name.endswith("chunk.wav") for name in names)
+    assert not any(name.endswith("cache.bin") for name in names)
+    assert not any(name.endswith("extracted.wav") for name in names)
+    assert not any(name.endswith("chunk_000.wav") for name in names)
     assert not any(name.endswith("input.mkv") for name in names)
 
     with_media_zip = export_project_zip(
