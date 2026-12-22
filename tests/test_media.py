@@ -176,8 +176,12 @@ def test_extract_subtitle_track_rejects_bitmap_subtitles(tmp_path, monkeypatch):
 
 
 def test_extract_pgs_subtitle_track_extracts_selected_stream_and_runs_ocr(tmp_path, monkeypatch):
+    from core.projects import create_project
+
     media_file = tmp_path / "episode.mkv"
     media_file.write_bytes(b"media")
+    project = create_project("PGS project", media_file, tmp_path / "projects")
+    project_root = Path(project["project_path"])
     captured = []
 
     monkeypatch.setattr(
@@ -210,6 +214,7 @@ def test_extract_pgs_subtitle_track_extracts_selected_stream_and_runs_ocr(tmp_pa
         subtitle_stream_index=4,
         ocr_language="eng",
         output_dir=tmp_path / "exports",
+        project_path=project_root,
     )
 
     assert output.name == "episode_subtitle_stream4_eng.srt"
@@ -220,6 +225,10 @@ def test_extract_pgs_subtitle_track_extracts_selected_stream_and_runs_ocr(tmp_pa
     assert ocr_command[ocr_command.index("--language") + 1] == "eng"
     assert ocr_command[ocr_command.index("--engine") + 1] == "rapidocr"
     assert ocr_command[ocr_command.index("--workers") + 1] == "1"
+    retained = list((project_root / "temp").iterdir())
+    assert len(retained) == 1
+    assert (retained[0] / "track_4.eng.sup").is_file()
+    assert (retained[0] / "track_4.eng.srt").is_file()
 
 
 def test_extract_pgs_subtitle_track_requires_ocr_language(tmp_path):
