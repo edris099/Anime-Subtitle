@@ -65,7 +65,7 @@ flowchart TD
 
 - FFmpeg and FFprobe are invoked as subprocesses.
 - FFprobe reports media metadata and global stream indexes; the selected audio stream is passed to FFmpeg through an explicit map. PGS extraction likewise maps the exact global subtitle stream to a temporary SUP file before OCR.
-- Optional PGS OCR is delegated to the pgsrip RapidOCR backend in a cancellable background subprocess; the output is atomically published only after a non-empty SRT is produced.
+- Optional PGS OCR is delegated to the pgsrip RapidOCR backend in a cancellable background subprocess; the output is atomically published only after a non-empty SRT is produced, then parsed into the same editable subtitle session as external SRT/VTT imports.
 - Direct audio input and video audio extraction both normalize to mono 16 kHz PCM WAV before chunking.
 - Long audio is processed in overlapping chunks.
 - GUI transcription runs in a worker thread.

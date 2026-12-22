@@ -30,7 +30,7 @@ A personal Windows desktop application that generates and exports subtitles from
 - Raw engine segments are retained separately from normalized timed subtitle segments.
 - FFprobe inspection of duration, container, video properties, audio streams, and embedded subtitle streams.
 - Selection of an audio stream in multi-track media and extraction of embedded text-based subtitle tracks.
-- Optional PGS bitmap subtitle OCR to editable SRT, with a selectable language and background processing.
+- Optional PGS bitmap subtitle OCR to editable SRT, with a selectable language and background processing; the generated SRT is loaded directly into Results for editing and translation.
 - External SRT/WebVTT import, global timestamp shifting, and synchronized SRT/WebVTT save.
 - Cue-by-cue text editing, separate translated subtitle files, and plain-text translation import with strict cue-count alignment.
 - Progress reporting, cancellation, logs, overlap reconciliation, and quality-review diagnostics.
