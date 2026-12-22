@@ -1947,7 +1947,7 @@ class MainWindow(ctk.CTk):
                         f"compare and decide whether to keep cue "
                         f"{candidate.get('recommended_keep_index')}."
                     )
-            self._results_text.insert("end", "\\n".join(quality_lines) + "\\n\\n")
+            self._results_text.insert("end", "\n".join(quality_lines) + "\n\n")
 
         for index, segment in enumerate(result.get("segments", []), start=1):
             start = segment.get("start", 0.0)
