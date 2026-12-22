@@ -58,7 +58,7 @@ Choose one of five modes:
 
 ### Model
 
-All current model sizes remain selectable: `tiny`, `base`, `small`, `medium`, and `large-v3`. Larger models generally require more memory and processing time.
+All current model sizes remain selectable: `tiny`, `base`, `small`, `medium`, and `large-v3`. Larger models generally require more memory and processing time. A missing model is never downloaded automatically. Press **Download model** or choose **Start** to receive a clear prompt; the download begins only after you confirm. If you decline, no download occurs and you can select the Cloudflare engine instead. Downloads run in the background. The app checks that the cached model contains non-empty `model.bin` and `config.json` files before allowing offline processing.
 
 ### Processing device
 
