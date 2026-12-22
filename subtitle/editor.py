@@ -71,3 +71,22 @@ def apply_segment_texts(
         segments,
         {index: text for index, text in enumerate(texts)},
     )
+
+
+
+def apply_translation_text(
+    segments: Sequence[Any],
+    payload: str,
+) -> list[dict[str, Any]]:
+    """Map UTF-8 plain text to cues, requiring exactly one physical line per cue.
+
+    CRLF, LF, and CR are normalized. One final line terminator is ignored,
+    while internal empty lines are preserved and rejected by cue validation.
+    """
+    if not isinstance(payload, str):
+        raise TypeError("Translation content must be text.")
+    normalized = payload.replace("\r\n", "\n").replace("\r", "\n")
+    texts = normalized.split("\n")
+    if normalized.endswith("\n"):
+        texts.pop()
+    return apply_segment_texts(segments, texts)
