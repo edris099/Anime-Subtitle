@@ -5,7 +5,8 @@ A personal Windows desktop application that generates and exports subtitles from
 ## Main workflow
 
 1. Select a video or an audio file (MP3, WAV, or FLAC).
-2. Choose **Offline** or **Cloudflare** processing.
+2. Review FFprobe media details and choose an audio track when the file contains multiple tracks.
+3. Choose **Offline** or **Cloudflare** processing.
 3. For Offline, select the Whisper model, language, processing device, and compute type.
 4. Adjust chunk length and overlap when needed.
 5. Choose one or more output formats: SRT, WebVTT (VTT), and plain-text TXT.
@@ -21,6 +22,8 @@ A personal Windows desktop application that generates and exports subtitles from
 - Online Cloudflare Workers AI Whisper.
 - FFmpeg audio extraction and configurable overlapping chunks.
 - Direct audio-file input for MP3, WAV, and FLAC, alongside common video containers.
+- FFprobe inspection of duration, container, video properties, and audio tracks.
+- Explicit audio-stream selection for multi-track media; the chosen global stream index is mapped into FFmpeg.
 - Selectable SRT, WebVTT, and plain UTF-8 TXT exports.
 - Raw engine segments are retained separately from normalized timed subtitle segments.
 - Progress reporting, cancellation, logs, overlap reconciliation, and quality-review diagnostics.
@@ -84,6 +87,7 @@ Never commit `.env`, account IDs, API tokens, private videos, or audio files.
 - The output folder can be changed in the GUI.
 - Temporary extracted audio and chunk files are cleaned after processing.
 - The media picker includes video formats and MP3, WAV, and FLAC audio files.
+- When multiple audio tracks are present, choose a track by its stream index, language, title, and codec. The default uses the first detected audio track.
 
 ## Tests
 
