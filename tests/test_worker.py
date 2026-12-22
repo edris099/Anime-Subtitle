@@ -57,3 +57,76 @@ def test_worker_emits_error_event(monkeypatch, tmp_path):
     assert events[0].error_type == "ValueError"
     assert "synthetic failure" in events[0].message
     assert "ValueError" in events[0].traceback_text
+
+
+
+def test_worker_forwards_resume_checkpoint_and_persists_each_chunk(monkeypatch, tmp_path):
+    saved = []
+    supplied_checkpoint = {
+        "version": 1,
+        "fingerprint": {"media_path": "episode.mkv"},
+        "total_chunks": 2,
+        "completed_chunks": [
+            {
+                "index": 0,
+                "start": 0.0,
+                "end": 5.0,
+                "segments": [],
+                "report": {"status": "success"},
+            }
+        ],
+    }
+
+    monkeypatch.setattr(
+        worker_module,
+        "save_resume_checkpoint",
+        lambda project_path, payload: saved.append((project_path, payload)),
+    )
+
+    def fake_process_video(**kwargs):
+        assert kwargs["resume_checkpoint"] == supplied_checkpoint
+        assert kwargs["checkpoint_callback"] is not None
+        kwargs["checkpoint_callback"]({
+            "version": 1,
+            "fingerprint": {"media_path": "episode.mkv"},
+            "total_chunks": 2,
+            "completed_chunks": supplied_checkpoint["completed_chunks"] + [{
+                "index": 1,
+                "start": 5.0,
+                "end": 10.0,
+                "segments": [],
+                "report": {"status": "success"},
+            }],
+        })
+        return {
+            "segments": [{"start": 0.0, "end": 1.0, "text": "hello"}],
+            "output_path": "out.srt",
+            "resume_checkpoint": None,
+        }
+
+    monkeypatch.setattr(worker_module, "process_video", fake_process_video)
+    worker = TranscriptionWorker(
+        WorkerConfig(
+            video_path=str(tmp_path / "episode.mkv"),
+            project_path=str(tmp_path / "project"),
+            resume_checkpoint=supplied_checkpoint,
+        )
+    )
+    events = _run_and_join(worker)
+
+    assert [event.kind for event in events] == ["done"]
+    assert saved == [(
+        str(tmp_path / "project"),
+        {
+            "version": 1,
+            "fingerprint": {"media_path": "episode.mkv"},
+            "total_chunks": 2,
+            "completed_chunks": supplied_checkpoint["completed_chunks"] + [{
+                "index": 1,
+                "start": 5.0,
+                "end": 10.0,
+                "segments": [],
+                "report": {"status": "success"},
+            }],
+        },
+    )]
