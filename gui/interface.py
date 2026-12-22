@@ -52,17 +52,17 @@ from gui.styles import (
     color,
 )
 from gui.worker import TranscriptionWorker, WorkerConfig
+from utils.hardware import (
+    get_device_capabilities,
+    get_model_resource_warning,
+    validate_device_selection,
+)
 from utils.logger import get_logger, get_recent_logs, setup_logging
 from utils.security import (
     delete_credentials,
     get_credential_source,
     has_credentials,
     save_credentials,
-)
-from utils.hardware import (
-    get_device_capabilities,
-    get_model_resource_warning,
-    validate_device_selection,
 )
 
 _logger = get_logger("gui.interface")
@@ -330,8 +330,10 @@ class MainWindow(ctk.CTk):
             row=2, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=PAD_XS
         )
         self._model_menu = ctk.CTkOptionMenu(
-            parent, variable=self._model_var,
+            parent,
+            variable=self._model_var,
             values=["tiny", "base", "small", "medium", "large-v3"],
+            command=lambda _value: self._refresh_hardware_status(),
         )
         self._model_menu.grid(row=2, column=1, sticky="ew", pady=PAD_XS)
 
