@@ -172,6 +172,7 @@ def process_video(
         overlap: float = 3,
         output_dir: str | Path | None = None,
         export_formats: tuple[str, ...] = ("srt",),
+        audio_stream_index: int | None = None,
         progress_callback: Callable[[str, int, int], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
@@ -236,6 +237,11 @@ def process_video(
             f"Choose from: {', '.join(supported_formats)}."
         )
     selected_formats = tuple(fmt for fmt in supported_formats if fmt in requested_formats)
+    if audio_stream_index is not None:
+        if isinstance(audio_stream_index, bool) or not isinstance(audio_stream_index, int):
+            raise TypeError("audio_stream_index must be an integer or None.")
+        if audio_stream_index < 0:
+            raise ValueError("audio_stream_index cannot be negative.")
 
     try:
         chunk_length = float(chunk_length)
@@ -270,7 +276,11 @@ def process_video(
     notify("audio_extraction", 0, 0)
     check_cancel("audio extraction")
     with tracker.measure("audio_extraction"):
-        audio_path = extract_audio(video, should_cancel=should_cancel)
+        audio_path = extract_audio(
+            video,
+            should_cancel=should_cancel,
+            audio_stream_index=audio_stream_index,
+        )
     audio_path = Path(audio_path).expanduser().resolve()
     if not audio_path.exists() or not audio_path.is_file():
         raise RuntimeError("Audio extraction did not produce a valid audio file.")
@@ -404,6 +414,7 @@ def process_video(
     result["output_paths"] = {
         output_format: str(path) for output_format, path in output_paths.items()
     }
+    result["audio_stream_index"] = audio_stream_index
     result["engine"] = engine_name
     result["device"] = device if engine_name == "offline" else None
     result["compute_type"] = compute_type if engine_name == "offline" else None
