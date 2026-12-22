@@ -104,6 +104,14 @@ Projects are kept under the Windows local application data folder, at AnimeSubti
 
 Resume checkpoints are stored separately from the project manifest under `checkpoints/resume.json`. Each successfully completed chunk saves its timed transcript and engine report. When you press **Start** again after cancellation, interruption, or a partial failure, the app checks that the source file and transcription settings still match, then asks whether to resume. Completed chunks are skipped and remaining chunks are processed again. The chunk that was active when processing stopped is retried in full; continuation inside an individual chunk is not supported.
 
+## Quality report and duplicate suggestions
+
+After transcription, the Results panel shows an advisory quality score from 0 to 100, a rating band, and counts of high-, medium-, and low-severity findings. Checks include invalid or extreme cue timing, unusually high reading speed, repeated-word runs, unusual punctuation, control characters, and available engine signals such as low average log probability, high no-speech probability, or high compression ratio.
+
+The score is heuristic. It is not a measurement of semantic correctness, translation accuracy, or guaranteed recognition quality. Some engines do not return confidence metadata for individual cues; when that information is unavailable, the report says so and uses text/timing checks only.
+
+Potential duplicate cues are listed with their cue numbers, text-similarity estimate, and a suggested cue to keep. This is a review aid only: the application does not automatically delete, merge, or rewrite subtitle cues.
+
 ## Review before relying on results
 
 Speech recognition can mishear names, music, sound effects, quiet speech, overlapping voices, and accents. Check the generated subtitles against the source audio.
