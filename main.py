@@ -338,6 +338,20 @@ def process_video(
             )
         raise RuntimeError("The transcription engine returned no subtitle segments.")
 
+    # A non-empty transcript can still be incomplete when individual chunks fail.
+    # Preserve the available output, but expose the failure to the caller rather
+    # than treating a partial transcript as a fully successful run.
+    chunk_errors = result.get("errors") or []
+    if not isinstance(chunk_errors, (list, tuple)):
+        raise TypeError("Transcription result 'errors' must be a sequence.")
+    result["partial"] = bool(chunk_errors)
+    if chunk_errors:
+        logger.warning(
+            "Transcription incomplete: %d chunk(s) failed; output requires review.",
+            len(chunk_errors),
+        )
+        notify("transcription_partial", total_chunks, total_chunks)
+
     check_cancel("segment validation")
     notify("validating", total_chunks, total_chunks)
     segments = _validate_segments(raw_segments)
