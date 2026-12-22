@@ -1017,6 +1017,14 @@ class MainWindow(ctk.CTk):
     def _refresh_engine_dependent_state(self) -> None:
         engine = self._engine_var.get()
         offline = engine == "offline"
+        if not offline and self._auto_model_selection_job is not None:
+            try:
+                self.after_cancel(self._auto_model_selection_job)
+            except Exception:
+                pass
+            self._auto_model_selection_job = None
+            self._start_button.configure(state="normal")
+            self._status_var.set("Online engine selected; automatic model selection cancelled.")
 
         state = "normal" if offline else "disabled"
         self._model_menu.configure(state=state)
