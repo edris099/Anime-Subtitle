@@ -1947,10 +1947,10 @@ class MainWindow(ctk.CTk):
                 status_color = color("warning")
             else:
                 status = "Installed · healthy"
-                assessment = assess_model_compatibility(
+                assessment = _assessments.get(model_size) or assess_model_compatibility(
                     model_size, self._device_var.get()
                 )
-                compatibility = str(assessment["reason"])
+                compatibility = f"{assessment['status'].title()}: {assessment['reason']}"
                 status_color = (
                     color("success") if assessment["status"] == "compatible"
                     else color("warning")
