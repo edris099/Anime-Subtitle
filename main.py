@@ -111,7 +111,9 @@ def _validate_segments(segments: Any) -> list[dict[str, Any]]:
     return valid_segments
 
 
-def _project_working_directories(\n    output_dir: str | Path | None, project_path: str | Path | None = None\n) -> tuple[Path, Path]:
+def _project_working_directories(
+    output_dir: str | Path | None, project_path: str | Path | None = None
+) -> tuple[Path, Path]:
     """Return persistent intermediate directories for an active project.
 
     Standalone runs retain the legacy OUTPUT_DIR behaviour. GUI projects use
