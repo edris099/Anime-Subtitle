@@ -19,6 +19,8 @@ The interface never blocks on I/O: all transcription work happens on
 from __future__ import annotations
 
 import math
+import queue
+import threading
 import tkinter as tk
 from datetime import datetime, timezone
 from pathlib import Path
@@ -80,6 +82,7 @@ from utils.hardware import (
     validate_device_selection,
 )
 from utils.logger import get_logger, get_recent_logs, setup_logging
+from utils.model_manager import download_model_with_consent, find_cached_model
 from utils.media import extract_subtitle_track, probe_media
 from subtitle.alignment import offset_segments
 from subtitle.editor import apply_segment_text_edits, apply_translation_text
@@ -553,6 +556,8 @@ class MainWindow(ctk.CTk):
         self._review_dialog: QualityReviewDialog | None = None
         self._current_project: dict[str, Any] | None = None
         self._closing = False
+        self._model_download_queue: queue.Queue[tuple[str, str, str]] = queue.Queue()
+        self._model_download_thread: threading.Thread | None = None
 
         # StringVars
         self._video_var = ctk.StringVar()
