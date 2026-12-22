@@ -314,7 +314,7 @@ def export_project_zip(
                 if not path.is_file():
                     continue
                 relative = path.relative_to(project_dir)
-                if relative.parts[0] in {"temp", "backups"}:
+                if relative.parts[0] in {"temp", "audio", "chunks", "backups"}:
                     continue
                 if path.resolve() == output or path.resolve() == temporary:
                     continue
