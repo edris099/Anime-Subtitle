@@ -186,6 +186,7 @@ class MainWindow(ctk.CTk):
         self._language_var = ctk.StringVar(value="auto")
         self._chunk_var = ctk.StringVar(value=f"{DEFAULT_CHUNK_LENGTH_SECONDS:g}")
         self._overlap_var = ctk.StringVar(value=f"{DEFAULT_OVERLAP_SECONDS:g}")
+        self._download_var = ctk.BooleanVar(value=False)
         self._prompt_var = ctk.StringVar(value="")
         self._format_var = ctk.StringVar(value="srt")
         self._status_var = ctk.StringVar(value="Ready.")
@@ -417,6 +418,11 @@ class MainWindow(ctk.CTk):
             row=7, column=1, columnspan=3, sticky="ew", pady=(0, PAD_MD)
         )
 
+        self._download_checkbox = ctk.CTkCheckBox(
+            parent, text="Allow model download for this run", variable=self._download_var
+        )
+        self._download_checkbox.grid(row=8, column=1, columnspan=3, sticky="w", pady=(0, PAD_MD))
+
     # ------------------------------------------------------------------ #
     # Settings helpers
     # ------------------------------------------------------------------ #
@@ -431,6 +437,7 @@ class MainWindow(ctk.CTk):
         self._device_menu.configure(state=state)
         self._compute_menu.configure(state=state)
         self._prompt_entry.configure(state=state)
+        self._download_checkbox.configure(state=state)
 
         if not offline and self._language_var.get() != "auto":
             self._language_var.set("auto")
@@ -586,6 +593,7 @@ class MainWindow(ctk.CTk):
             overlap=overlap,
             output_dir=self._output_dir_var.get().strip() or None,
             output_format=self._format_var.get(),
+            allow_model_download=bool(self._download_var.get()) if engine == "offline" else False,
             initial_prompt=(self._prompt_var.get().strip() or None) if engine == "offline" else None,
         )
 
@@ -603,6 +611,7 @@ class MainWindow(ctk.CTk):
         self._status_var.set("Starting…")
 
         self._worker = TranscriptionWorker(config)
+        self._download_var.set(False)
         self._worker.start()
 
     def _on_cancel(self) -> None:
