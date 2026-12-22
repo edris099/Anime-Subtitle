@@ -18,8 +18,10 @@ The interface never blocks on I/O: all transcription work happens on
 
 from __future__ import annotations
 
+import base64
 import math
 import queue
+import subprocess
 import threading
 import tkinter as tk
 from datetime import datetime, timezone
@@ -838,6 +840,7 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
         )
         self._timeline_canvas.grid(row=1, column=0, sticky="ew", padx=PAD_SM, pady=PAD_XS)
         self._timeline_segments: list[dict[str, Any]] = []
+        self._preview_photo: tk.PhotoImage | None = None
         self._timeline_canvas.bind("<Configure>", self._draw_timeline)
 
         # Log remains available on demand; it is not allowed to crowd the editor.
@@ -1527,8 +1530,55 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             self._video_var.set(path)
             self._inspect_selected_media(path)
 
+    def _load_video_preview(self, media_path: str) -> None:
+        """Decode one lightweight preview frame without adding a playback dependency."""
+        canvas = getattr(self, "_preview_canvas", None)
+        if canvas is None:
+            return
+        canvas.delete("all")
+        self._preview_photo = None
+        try:
+            from utils.audio import _require_binary
+
+            ffmpeg = _require_binary("ffmpeg")
+            command = [
+                ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", "00:00:01",
+                "-i", str(Path(media_path).expanduser().resolve()),
+                "-frames:v", "1", "-vf",
+                "scale=640:360:force_original_aspect_ratio=decrease",
+                "-f", "image2pipe", "-vcodec", "png", "pipe:1",
+            ]
+            completed = subprocess.run(
+                command, capture_output=True, timeout=20, check=False,
+            )
+            if completed.returncode != 0 or not completed.stdout:
+                raise RuntimeError("FFmpeg could not decode a preview frame.")
+            self._preview_photo = tk.PhotoImage(
+                master=self, data=base64.b64encode(completed.stdout).decode("ascii")
+            )
+            width = max(canvas.winfo_width(), 340)
+            height = max(canvas.winfo_height(), 210)
+            canvas.create_image(width // 2, height // 2, image=self._preview_photo)
+            canvas.create_rectangle(
+                8, 8, 118, 29, fill="#111827", outline="",
+            )
+            canvas.create_text(
+                63, 18, text="STILL PREVIEW", fill="#ffffff",
+                font=("Segoe UI", 8, "bold"),
+            )
+        except Exception as exc:
+            canvas.create_text(
+                170, 88, text="PREVIEW UNAVAILABLE",
+                fill=color("warning"), font=("Segoe UI", 10, "bold"),
+            )
+            canvas.create_text(
+                170, 116, text=str(exc)[:72], fill=color("muted"),
+                font=("Segoe UI", 8),
+            )
+
     def _inspect_selected_media(self, media_path: str) -> None:
-        """Show FFprobe metadata and build the audio-track selector."""
+        """Show FFprobe metadata, stream choices, and a still-frame preview."""
+        self._load_video_preview(media_path)
         try:
             info = probe_media(media_path)
         except Exception as exc:
