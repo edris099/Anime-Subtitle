@@ -40,6 +40,7 @@ class WorkerConfig:
     chunk_length: float = 30.0
     overlap: float = 3.0
     output_dir: str | None = None
+    export_formats: tuple[str, ...] = ("srt",)
 
 
 class TranscriptionWorker:
@@ -110,6 +111,7 @@ class TranscriptionWorker:
                 chunk_length=cfg.chunk_length,
                 overlap=cfg.overlap,
                 output_dir=cfg.output_dir,
+                export_formats=cfg.export_formats,
                 progress_callback=self._progress,
                 should_cancel=self._cancel_event.is_set,
             )
