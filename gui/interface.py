@@ -864,7 +864,7 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
         ctk.CTkLabel(cloud_settings, text="Read timeout (s)", font=FONT_SMALL).pack(side="left", padx=(0, PAD_XS))
         ctk.CTkEntry(cloud_settings, textvariable=self._cloud_read_timeout_var, width=58).pack(side="left")
 
-        self._hardware_status_label.pack(side="right", padx=(PAD_SM, 0))
+        self._hardware_status_label.grid(row=5, column=0, columnspan=4, sticky="ew", padx=PAD_MD, pady=PAD_XS)
         model_actions = ctk.CTkFrame(parent, fg_color="transparent")
         model_actions.grid(
             row=4, column=4, sticky="e", padx=(PAD_XS, PAD_MD), pady=(0, PAD_XS)
