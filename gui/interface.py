@@ -1867,6 +1867,8 @@ class MainWindow(ctk.CTk):
         self._model_download_thread.start()
 
     def _handle_model_download_event(self, event: tuple[str, str, str]) -> None:
+        if self._closing:
+            return
         kind, model_size, detail = event
         self._download_model_button.configure(
             state="normal" if self._engine_var.get() == "offline" else "disabled"
