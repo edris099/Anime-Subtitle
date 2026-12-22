@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import shutil
 import subprocess
 from dataclasses import dataclass
 
@@ -284,3 +285,35 @@ def recommend_installed_model(
     # Model profile order is deliberately from lowest to highest quality.
     recommendation = candidates[-1] if candidates else None
     return recommendation, assessments
+
+
+def get_disk_space_warning(
+    path: str | os.PathLike[str],
+    media_size_bytes: int,
+    *,
+    free_bytes: int | None = None,
+) -> str:
+    """Return an advisory warning when the project volume looks short on space.
+
+    The estimate is deliberately conservative and heuristic: two times the
+    source size plus a 512 MiB working reserve. It is not a guarantee of the
+    actual temporary-space requirement.
+    """
+    if isinstance(media_size_bytes, bool) or not isinstance(media_size_bytes, int):
+        raise ValueError("media_size_bytes must be a non-negative integer.")
+    if media_size_bytes < 0:
+        raise ValueError("media_size_bytes must be a non-negative integer.")
+    try:
+        available = shutil.disk_usage(path).free if free_bytes is None else int(free_bytes)
+    except OSError:
+        return "Free disk space could not be checked. Verify that the project drive has enough space."
+    required = max(512 * 1024 * 1024, media_size_bytes * 2 + 512 * 1024 * 1024)
+    if available >= required:
+        return ""
+    return (
+        "The project drive may not have enough free space. "
+        f"Available: {available / (1024 ** 3):.1f} GB; "
+        f"estimated working reserve: {required / (1024 ** 3):.1f} GB. "
+        "This is a conservative estimate, not a guarantee. Free disk space "
+        "or continue only if you have checked the drive."
+    )
