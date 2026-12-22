@@ -1456,7 +1456,7 @@ class MainWindow(ctk.CTk):
 
         messagebox.showinfo(
             "Subtitle extracted",
-            f"Subtitle track saved to:\\n{output_path}",
+            f"Subtitle track saved to:\n{output_path}",
         )
 
     def _load_subtitle_into_results(
@@ -2012,13 +2012,13 @@ class MainWindow(ctk.CTk):
                 self._status_var.set("PGS OCR finished, but the SRT could not be loaded.")
                 messagebox.showerror(
                     "PGS subtitle import failed",
-                    f"The OCR file was created but could not be loaded into the editor.\\n{exc}",
+                    f"The OCR file was created but could not be loaded into the editor.\n{exc}",
                 )
                 return
             messagebox.showinfo(
                 "PGS subtitle converted",
-                f"{cue_count} cue(s) loaded into the Results panel.\\n"
-                "Use Edit / translate cues to review and correct the OCR text.\\n\\n"
+                f"{cue_count} cue(s) loaded into the Results panel.\n"
+                "Use Edit / translate cues to review and correct the OCR text.\n\n"
                 f"Saved file: {output_path}",
             )
         elif event.kind == "error":
