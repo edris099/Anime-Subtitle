@@ -842,6 +842,9 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
         self._timeline_segments: list[dict[str, Any]] = []
         self._preview_photo: tk.PhotoImage | None = None
         self._timeline_canvas.bind("<Configure>", self._draw_timeline)
+        self._timeline_canvas.bind("<Button-1>", self._select_timeline_cue)
+        self._cue_text_ranges: dict[int, tuple[str, str]] = {}
+        self._selected_cue_index: int | None = None
 
         # Log remains available on demand; it is not allowed to crowd the editor.
         self._log_frame = ctk.CTkFrame(workspace, fg_color=color("panel"), corner_radius=RADIUS_MD)
@@ -2991,13 +2994,43 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             canvas.create_rectangle(
                 x1, track_y1, min(width - 2, x2), track_y2,
                 fill=color("accent") if index % 4 else color("info"),
-                outline="",
+                outline="", tags=("cue", f"cue-{index}"),
             )
+
+    def _select_timeline_cue(self, event) -> None:
+        """Select a cue on the timeline and focus its transcript entry."""
+        canvas = self._timeline_canvas
+        items = canvas.find_overlapping(event.x, event.y, event.x, event.y)
+        cue_index = None
+        for item in reversed(items):
+            for tag in canvas.gettags(item):
+                if tag.startswith("cue-"):
+                    try:
+                        cue_index = int(tag[4:])
+                    except ValueError:
+                        cue_index = None
+                    break
+            if cue_index is not None:
+                break
+        if cue_index is None:
+            return
+        self._selected_cue_index = cue_index
+        self._results_text.configure(state="normal")
+        self._results_text.tag_remove("selected_cue", "1.0", "end")
+        text_range = self._cue_text_ranges.get(cue_index)
+        if text_range:
+            self._results_text.tag_add("selected_cue", *text_range)
+            self._results_text.see(text_range[0])
+        self._results_text.configure(state="disabled")
+        self._draw_timeline()
 
     def _render_results(self, result: dict[str, Any] | None) -> None:
         self._results_text.configure(state="normal")
         self._results_text.delete("1.0", "end")
         self._timeline_segments = list((result or {}).get("segments", []))
+        self._cue_text_ranges = {}
+        self._selected_cue_index = None
+        self._results_text.tag_configure("selected_cue", background=color("selection"), foreground=color("text"))
         self._draw_timeline()
 
         if not result:
@@ -3115,10 +3148,13 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
                 marker = "  ⚠ high risk"
             elif level == "medium":
                 marker = "  ⚠ review"
+            cue_start = self._results_text.index("end-1c")
             self._results_text.insert(
                 "end",
                 f"{index:04d}  [{start:7.2f} → {end:7.2f}]{marker}\n{text}\n\n",
             )
+            cue_end = self._results_text.index("end-1c")
+            self._cue_text_ranges[index - 1] = (cue_start, cue_end)
 
         self._results_text.configure(state="disabled")
 
