@@ -38,9 +38,24 @@ def test_cloudflare_rejects_invalid_timeouts(timeout):
 
 
 def test_cloudflare_accepts_valid_timeout_pair():
-    engine = CloudflareEngine(timeout=(3, 12))
+    engine = CloudflareEngine(timeout=(3, 12), retry_count=4)
     assert engine.timeout == (3, 12)
+    assert engine.retry_count == 4
     engine.close()
+
+
+@pytest.mark.parametrize("retry_count", [-1, 11, True, 1.5, "5"])
+def test_cloudflare_rejects_invalid_retry_count(retry_count):
+    with pytest.raises(ValueError):
+        CloudflareEngine(retry_count=retry_count)
+
+
+def test_cloudflare_defaults_to_five_retries():
+    engine = CloudflareEngine()
+    try:
+        assert engine.retry_count == 5
+    finally:
+        engine.close()
 
 
 def test_parse_vtt_extracts_timed_cues():
