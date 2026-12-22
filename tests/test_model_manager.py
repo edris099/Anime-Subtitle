@@ -89,3 +89,32 @@ def test_find_cached_model_rejects_invalid_whisper_metadata(tmp_path, monkeypatc
     _fake_faster_whisper(monkeypatch, download)
     with pytest.raises(RuntimeError, match="required Whisper metadata"):
         model_manager.find_cached_model("tiny")
+
+
+def test_list_cached_models_is_local_only_and_reports_size_and_health(tmp_path, monkeypatch):
+    healthy = _make_model(tmp_path / "healthy")
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    (broken / "model.bin").write_bytes(b"partial")
+    calls = []
+
+    def download(name, *, local_files_only):
+        calls.append((name, local_files_only))
+        if name == "tiny":
+            return str(healthy)
+        if name == "base":
+            return str(broken)
+        raise OSError("not installed")
+
+    _fake_faster_whisper(monkeypatch, download)
+    inventory = model_manager.list_cached_models(("tiny", "base", "small"))
+
+    assert calls == [("tiny", True), ("base", True), ("small", True)]
+    assert inventory[0]["installed"] is True
+    assert inventory[0]["healthy"] is True
+    assert inventory[0]["size_bytes"] > 0
+    assert inventory[1]["installed"] is True
+    assert inventory[1]["healthy"] is False
+    assert "model.bin" in inventory[1]["error"]
+    assert inventory[2]["installed"] is False
+    assert inventory[2]["size_bytes"] == 0
