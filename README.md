@@ -17,7 +17,7 @@ A personal Windows desktop application that generates and exports subtitles from
 ## Available features
 
 - Windows desktop GUI (running `python main.py` opens the application).
-- Read-only local model inventory showing installed/not-installed status, basic file-health validation, disk usage, per-model hardware compatibility, an installed-model recommendation, and approximate quality/speed/download/RAM comparison figures. Estimates are advisory; inventory never downloads, repairs, removes, or changes the selected model.
+- Read-only local model inventory showing installed/not-installed status, basic file-health validation, disk usage, per-model hardware compatibility, an installed-model recommendation, and approximate quality/speed/download/RAM comparison figures. Estimates are advisory; inventory never downloads or repairs models. Removing a non-active model requires explicit confirmation; the currently selected offline model is protected.
 - Offline Faster-Whisper with selectable model sizes: `tiny`, `base`, `small`, `medium`, and `large-v3`. Missing models are never downloaded implicitly; use **Download model** and confirm the prompt before any model download starts.
 - Explicit Offline device selection: CPU or NVIDIA CUDA. The app does not switch devices automatically.
 - Explicit compute type selection. Unsupported device/precision combinations are reported before processing.
