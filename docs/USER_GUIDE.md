@@ -14,7 +14,8 @@ Video and audio files use the same chunked transcription pipeline. Audio-only fi
 |---|---|
 | Media file | Select a video or an MP3, WAV, or FLAC audio file. |
 | Audio track | Choose one of the detected audio streams. The default is the first detected audio track. |
-| Media details | Review duration, container format, video dimensions, and the number of audio tracks. |
+| Media details | Review duration, container format, video dimensions, and the number of audio and subtitle tracks. |
+| Embedded subtitle | Choose an internal subtitle track and extract it when its codec is text-based. |
 | Engine | Choose Offline (Faster-Whisper) or Cloudflare. |
 | Language | Automatic detection, Chinese, Japanese, English, or Persian for Offline. |
 | Model | Select `tiny`, `base`, `small`, `medium`, or `large-v3`. |
@@ -79,6 +80,8 @@ Both values remain directly editable in the GUI.
 The transcription workflow accepts video files and MP3, WAV, or FLAC audio files. Choose SRT, WebVTT, TXT, or a combination in the GUI. SRT and WebVTT include timing; TXT contains only transcript text.
 
 For a file with multiple audio streams, use **Audio track** to select the stream. Each choice includes FFprobe's global stream index and, when available, the language, track title, and codec. The chosen stream is passed explicitly to FFmpeg; the default is the first detected stream.
+
+For embedded subtitles, **Embedded subtitle** lists the stream index, language, title, and codec. Select a text-based track and press **Extract subtitle** to save it under the selected output folder. SubRip, ASS/SSA, WebVTT, and MOV_TEXT are supported by the current extraction mapping. Bitmap tracks such as PGS are identified but cannot be exported as editable text without OCR; the app reports this limitation rather than returning a fake text file.
 
 ## Review before relying on results
 
