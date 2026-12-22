@@ -1,7 +1,7 @@
 # جدول ردیابی نیازمندی‌های AnimeSubtitle
 
 **مبنای ارزیابی:** سند «AnimeSubtitle Product Specification FA» نسخهٔ 1.1، مورخ ۲۲ دسامبر ۲۰۲۶.  
-**نسخهٔ کد بررسی‌شده:** `4b36edb4a1b5bcdd0468729892918c5a871cf759` در شاخهٔ `codex/prd-phase1-exports-20261222`.  
+**نسخهٔ کد بررسی‌شده:** `9cdcc23c3042948a8698fefd5bf6df773631887f` در شاخهٔ `codex/prd-phase1-exports-20261222`.  
 **تاریخ ارزیابی:** ۲۲ دسامبر ۲۰۲۶.  
 **هدف:** اتصال هر شناسهٔ PRD به وضعیت پیاده‌سازی، شواهد کد و گام باقی‌مانده.
 
@@ -22,9 +22,9 @@
 
 | وضعیت | تعداد از ۱۱۸ نیازمندی |
 |---|---:|
-| انجام‌شده | 45 |
-| نیمه‌کاره | 33 |
-| پیاده‌نشده | 31 |
+| انجام‌شده | 48 |
+| نیمه‌کاره | 31 |
+| پیاده‌نشده | 30 |
 | تعارض با PRD | 2 |
 | خارج از محدوده | 6 |
 | نیازمند تصمیم | 1 |
@@ -40,15 +40,15 @@
 | MOD-001 | ✅ | انتخاب Offline یا Cloudflare در رابط موجود است. | `gui/interface.py · tests/test_main.py` |
 | MOD-002 | ✅ | کاربر می‌تواند موتور را پیش از اجرای کار بعدی دستی عوض کند؛ تغییر موتور وسط پردازش پیاده نیست. | `gui/interface.py` |
 | MOD-003 | ✅ | نبود مدل محلی پیش از اجرا تشخیص داده می‌شود؛ دانلود فقط از فرمان Download model یا تأیید صریح در شروع انجام می‌شود و موتور آنلاین در دسترس می‌ماند. | `utils/model_manager.py · engines/offline.py · gui/interface.py · tests/test_model_manager.py` |
-| MOD-004 | 🟡 | فهرست محلی مدل‌های شناخته‌شده با وضعیت نصب، اعتبارسنجی پایهٔ فایل‌ها و حجم دیسک اضافه شده است؛ مقایسهٔ سازگاری اختصاصی هر مدل با سخت‌افزار و پیشنهاد مدل هنوز کامل نیست. | `utils/model_manager.py · gui/interface.py · tests/test_model_manager.py` |
-| MOD-005 | 🟡 | هشدار منابع و اعتبارسنجی دستگاه وجود دارد؛ پیشنهاد خودکار بهترین مدلِ سازگار وجود ندارد. | `utils/hardware.py` |
+| MOD-004 | ✅ | فهرست محلی، سلامت پایه، حجم دیسک و سازگاری تخمینی هر مدل با CPU/CUDA و حافظهٔ تشخیص‌داده‌شده در پنجرهٔ Models… نمایش داده می‌شود؛ اعداد منابع تخمینی‌اند. | `utils/model_manager.py · utils/hardware.py · gui/interface.py · tests/test_model_manager.py · tests/test_hardware.py` |
+| MOD-005 | ✅ | از میان مدل‌های نصب‌شده و سالمی که سازگاری منابع آن‌ها تأیید شده، مدل با بالاترین ردهٔ کیفیت تخمینی پیشنهاد می‌شود؛ انتخاب فعلی خودکار تغییر نمی‌کند. | `utils/hardware.py · gui/interface.py · tests/test_hardware.py` |
 | MOD-006 | ✅ | اندازه‌های tiny، base، small، medium و large-v3 قابل انتخاب‌اند. | `gui/interface.py · tests/test_main.py` |
 | MOD-007 | ✅ | مدل غایب هرگز در بارگذاری Offline دانلود نمی‌شود؛ GUI پیش از دانلود تأیید می‌گیرد و در صورت رد، هیچ دانلودی آغاز نمی‌شود. | `utils/model_manager.py · engines/offline.py · gui/interface.py · tests/test_model_manager.py · tests/test_offline.py` |
 | MOD-008 | ⬜ | مهلت ۶۰ ثانیه و انتخاب خودکار بهترین مدل نصب‌شده پیاده نشده است. | `gui/interface.py` |
 | MOD-009 | ✅ | بدون مدل نصب‌شده، اجرای آفلاین متوقف می‌شود؛ کاربر می‌تواند دانلود تأییدشده را آغاز کند یا موتور آنلاین را انتخاب کند. | `gui/interface.py · engines/offline.py · utils/model_manager.py · tests/test_offline.py` |
 | MOD-010 | 🟡 | وجود `model.bin` غیرخالی، metadata ضروری در `config.json` قابل‌تجزیه و `tokenizer.json` قابل‌تجزیه پیش از اجرا بررسی می‌شود؛ بررسی checksum و تعمیر یا دانلود مجدد هدفمند هنوز وجود ندارد. | `utils/model_manager.py · engines/offline.py · gui/interface.py · tests/test_model_manager.py` |
 | MOD-011 | ⬜ | مدیریت حذف مدل‌های نصب‌شده و جلوگیری از حذف مدل فعال وجود ندارد. | `engines/offline.py` |
-| MOD-012 | ⬜ | جدول مقایسهٔ دقت، سرعت، حجم دانلود و RAM مدل‌ها وجود ندارد. | `gui/interface.py` |
+| MOD-012 | ✅ | جدول مقایسهٔ کیفیت تقریبی، سرعت نسبی، حجم دانلود و RAM تخمینی در Models… نمایش داده می‌شود؛ همهٔ اعداد با برچسب تخمینی‌اند و benchmark نیستند. | `utils/hardware.py · gui/interface.py · tests/test_hardware.py` |
 | MOD-013 | ✅ | آداپتور Cloudflare Workers AI برای @cf/openai/whisper وجود دارد. | `engines/cloudflare.py · tests/test_cloudflare.py` |
 | MOD-014 | ✅ | دکمهٔ Test Cloudflare پیش از پردازش endpoint و اعتبارنامه را با payload خالی می‌آزماید؛ فایل رسانه‌ای کاربر ارسال نمی‌شود. | `engines/cloudflare.py · gui/interface.py · tests/test_cloudflare_http.py` |
 | MOD-015 | ✅ | تعداد retry (پیش‌فرض پنج بار) و timeout اتصال/خواندن از رابط قابل تنظیم‌اند؛ اعتبارسنجی ورودی و تست مقادیر نیز اضافه شده است. | `config.py · engines/cloudflare.py · gui/interface.py · tests/test_cloudflare.py` |
@@ -218,7 +218,7 @@
 
 ## ملاحظات مهم ممیزی
 
-1. **دانلود مدل:** مدل‌منیجر، بررسی cache به‌صورت local-only و دانلود پس از تأیید کاربر اضافه شده است. اعتبارسنجی، وزن مدل، metadata ضروری Whisper و tokenizer را بررسی می‌کند؛ بررسی checksum و فهرست کامل مدل‌های نصب‌شده هنوز باقی است.
+1. **دانلود و سازگاری مدل:** بررسی cache به‌صورت local-only، فهرست read-only مدل‌ها، سلامت پایه، اندازهٔ دیسک، تخمین منابع CPU/CUDA و پیشنهاد مدل نصب‌شدهٔ سازگار اضافه شده است. اعتبارسنجی وزن مدل، metadata ضروری Whisper و tokenizer را بررسی می‌کند؛ checksum و تعمیر/دانلود مجدد یا حذف ایمن هنوز باقی است.
 2. **پاک‌سازی فایل موقت:** فایل صوتی استخراج‌شده و chunkها در پروژهٔ فعال به پوشه‌های audio/ و chunks/ و واسط‌های PGS OCR به temp/ هدایت می‌شوند و پس از پایان/لغو/شکست حفظ می‌شوند. رابط Temp files فهرست و حجم فایل‌ها را نشان می‌دهد و حذف دسته‌جمعی فقط پس از تأیید صریح و خارج از زمان اجرای worker انجام می‌شود؛ مسیر حذف به پوشه‌های audio/chunks/temp محدود است و ZIP پروژه نیز این واسط‌ها را کنار می‌گذارد.
 3. **تلاش مجدد آنلاین:** تعداد retry با پیش‌فرض پنج بار و timeout اتصال/خواندن از رابط قابل تنظیم است؛ تأخیرها با backoff افزایش می‌یابند.
 4. **Fallback:** پس از اتمام retryهای خطای اتصال/timeout یا HTTP 5xx، در صورت نصب و اعتبارسنجی مدل انتخاب‌شده و سازگاری دستگاه، پردازش با Offline ادامه پیدا می‌کند. checkpointهای chunk حفظ می‌شوند و به‌روزرسانی fingerprint برای موتور آفلاین انجام می‌شود. در نبود مدل/دستگاه سازگار، خطای روشن نمایش داده می‌شود؛ دانلود خودکار و بازگشت خودکار به Online وجود ندارد. آزمون قطع اینترنت واقعی هنوز لازم است.
@@ -230,17 +230,16 @@
 آخرین اجرای CI بررسی‌شده برای commit بالا:
 
 - Workflow: **Windows tests**
-- Run: [#202](https://github.com/edris099/Anime-Subtitle/actions/runs/51130630590)
-- نتیجهٔ قبلی: **167 passed in 6.77s**؛ اجرای CI جدید شامل آزمون اتصال Cloudflare در انتظار است.
-- کامپایل تمام فایل‌های Python و اجرای کامل pytest موفق بودند.
-- مراحل نصب وابستگی‌ها، کامپایل فایل‌های Python و اجرای pytest موفق بودند.
+- Run: [#209](https://github.com/edris099/Anime-Subtitle/actions/runs/51133372874)
+- نتیجه: **173 passed in 8.38s**؛ کامپایل تمام فایل‌های Python نیز موفق بود.
+- این اجرا پیش از افزودن آزمون‌های جدید ارزیابی سازگاری مدل انجام شده است؛ CI مربوط به تغییرات اخیر هنوز باید اجرا و تأیید شود.
 
 این تست‌ها در درجهٔ اول تست‌های واحد/شبیه‌سازی‌شده‌اند. برای تأیید پذیرش محصول هنوز آزمون دستی/یکپارچهٔ نصب تمیز Windows، فایل واقعی چندترکه، PGS واقعی، قطع اینترنت، نبود مدل محلی، RTL فارسی، مصرف حافظه و به‌روزرسانی لازم است.
 
 ### فایل‌های تست کلیدی
 
 - `tests/test_main.py`, `tests/test_pipeline.py`: orchestration، خروجی و resume.
-- `tests/test_offline.py`, `tests/test_cloudflare.py`, `tests/test_model_manager.py`: موتورهای ASR و دانلود/اعتبارسنجی محلی مدل.
+- `tests/test_offline.py`, `tests/test_cloudflare.py`, `tests/test_model_manager.py`, `tests/test_hardware.py`: موتورهای ASR، دانلود/اعتبارسنجی محلی مدل و ارزیابی منابع سخت‌افزاری.
 - `tests/test_media.py`, `tests/test_worker.py`: FFmpeg، استخراج ترک و OCR worker.
 - `tests/test_projects.py`: پروژه، backup، ZIP و checkpoint.
 - `tests/test_editor.py`, `tests/test_subtitle_session.py`: ویرایش، ترجمهٔ واردشده و نگهداری متن اصلی.
@@ -249,7 +248,7 @@
 ## ترتیب پیشنهادی کار بعدی
 
 ### اولویت بحرانی — اصلاح تعارض و جلوگیری از رفتار ناخواسته
-1. مدل‌منیجر: تکمیل ارزیابی سازگاری و پیشنهاد مدل بر اساس سخت‌افزار، مقایسهٔ سرعت/دقت/RAM و افزودن تعمیر/دانلود مجدد یا حذفِ هدفمند فقط با تأیید.
+1. مدل‌منیجر: افزودن checksum و تعمیر/دانلود مجدد یا حذف هدفمند مدل فقط با تأیید کاربر؛ جلوگیری از حذف مدل فعال.
 2. آزمایش اتصال آنلاین پیش از پردازش و نمایش نتیجهٔ دسترسی Cloudflare.
 3. انتخاب خودکار بهترین مدلِ نصب‌شده پس از مهلت ۶۰ ثانیه، فقط در صورت وجود چند مدل سازگار؛ بدون مجوز دانلود مدل جدید.
 
