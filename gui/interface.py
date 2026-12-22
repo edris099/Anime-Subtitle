@@ -84,6 +84,7 @@ from gui.worker import (
 from utils.hardware import (
     assess_model_compatibility,
     get_device_capabilities,
+    get_disk_space_warning,
     get_model_profile,
     get_model_resource_warning,
     recommend_installed_model,
@@ -2251,8 +2252,19 @@ class MainWindow(ctk.CTk):
         if not video:
             messagebox.showwarning("Missing media", "Please select a video or audio file.")
             return None
-        if not Path(video).is_file():
+        media_path = Path(video)
+        if not media_path.is_file():
             messagebox.showerror("Media file not found", f"File does not exist:\n{video}")
+            return None
+
+        disk_warning = get_disk_space_warning(
+            self._current_project["project_path"], media_path.stat().st_size
+        )
+        if disk_warning and not messagebox.askyesno(
+            "Disk space warning",
+            f"{disk_warning}\n\nContinue with processing?",
+            parent=self,
+        ):
             return None
 
         engine = self._engine_var.get()
