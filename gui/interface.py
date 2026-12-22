@@ -28,6 +28,7 @@ from tkinter import filedialog, messagebox, simpledialog
 from typing import Any, Callable
 
 import customtkinter as ctk
+from tkinterdnd2 import DND_FILES, TkinterDnD
 
 from engines.cloudflare import CloudflareEngine
 
@@ -552,7 +553,7 @@ class QualityReviewDialog(ctk.CTkToplevel):
         self._finish(False)
 
 
-class MainWindow(ctk.CTk):
+class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
     """Top-level application window."""
 
     def __init__(self) -> None:
@@ -609,6 +610,9 @@ class MainWindow(ctk.CTk):
         self._progress_stage_var = ctk.StringVar(value="")
 
         self._build_layout()
+        TkinterDnD._require(self)
+        self.drop_target_register(DND_FILES)
+        self.dnd_bind('<<Drop>>', self._on_media_drop)
         self._refresh_engine_dependent_state()
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -1398,6 +1402,18 @@ class MainWindow(ctk.CTk):
         messagebox.showinfo(
             "Project exported", f"ZIP created at:\n{output}", parent=self
         )
+
+    def _on_media_drop(self, event: Any) -> None:
+        """Accept one existing media file using Tk's platform-aware list parser."""
+        if self._worker is not None or self._subtitle_worker is not None:
+            return
+        paths = self.tk.splitlist(event.data)
+        if len(paths) != 1 or not Path(paths[0]).is_file():
+            messagebox.showwarning("Media selection", "Drop one existing media file.", parent=self)
+            return
+        path = str(Path(paths[0]).resolve())
+        self._video_var.set(path)
+        self._inspect_selected_media(path)
 
     def _browse_video(self) -> None:
         path = filedialog.askopenfilename(
