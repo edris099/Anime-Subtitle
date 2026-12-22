@@ -98,6 +98,9 @@ CLOUDFLARE_API_URL = (
     "https://api.cloudflare.com/client/v4/accounts/"
     "{account_id}/ai/run/@cf/openai/whisper"
 )
+CLOUDFLARE_CONNECT_TIMEOUT_SECONDS = _env_float("CLOUDFLARE_CONNECT_TIMEOUT_SECONDS", 15.0)
+CLOUDFLARE_READ_TIMEOUT_SECONDS = _env_float("CLOUDFLARE_READ_TIMEOUT_SECONDS", 180.0)
+CLOUDFLARE_RETRY_COUNT = _env_int("CLOUDFLARE_RETRY_COUNT", 5)
 
 # These are read from the environment (or a .env file) only when no keyring
 # entry exists. ``utils.security.get_credentials`` is the canonical accessor.
