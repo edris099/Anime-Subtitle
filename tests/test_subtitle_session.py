@@ -40,7 +40,10 @@ def test_build_subtitle_session_preserves_pgs_ocr_metadata_and_cues(tmp_path):
 
 def test_build_subtitle_session_rejects_malformed_ocr_output(tmp_path):
     subtitle = tmp_path / "invalid.srt"
-    subtitle.write_text("1\nnot-a-timestamp\nrecognized text\n", encoding="utf-8")
+    subtitle.write_text(
+        "1\nnot-a-timestamp --> 00:00:02,000\nrecognized text\n",
+        encoding="utf-8",
+    )
 
     import pytest
 
