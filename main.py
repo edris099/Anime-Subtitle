@@ -318,6 +318,7 @@ def process_video(
             "device": device if engine_name == "offline" else None,
             "compute_type": compute_type if engine_name == "offline" else None,
             "language": effective_language if engine_name == "offline" else None,
+            "initial_prompt": initial_prompt if engine_name == "offline" else None,
             "chunk_length": chunk_length,
             "overlap": overlap,
             "audio_stream_index": audio_stream_index,
@@ -326,6 +327,16 @@ def process_video(
     
         completed_records: dict[int, dict[str, Any]] = {}
         if resume_checkpoint is not None:
+            saved_total_chunks = resume_checkpoint.get("total_chunks")
+            if (
+                isinstance(saved_total_chunks, bool)
+                or not isinstance(saved_total_chunks, int)
+                or saved_total_chunks != total_chunks
+            ):
+                raise ValueError(
+                    "The saved resume checkpoint has a different chunk count. "
+                    "Clear it and start from the beginning."
+                )
             if not resume_checkpoint_matches(resume_checkpoint, fingerprint):
                 raise ValueError(
                     "The saved resume checkpoint does not match this media file or "
@@ -348,6 +359,8 @@ def process_video(
                     or not isinstance(record.get("report"), dict)
                 ):
                     raise ValueError("The saved resume checkpoint contains an invalid chunk record.")
+                if index in completed_records:
+                    raise ValueError("The saved resume checkpoint contains a duplicate chunk index.")
                 chunk = chunks[index]
                 try:
                     saved_start = float(record.get("start"))
@@ -356,6 +369,16 @@ def process_video(
                     actual_end = float(chunk["end"])
                 except (TypeError, ValueError, KeyError) as exc:
                     raise ValueError("The saved resume checkpoint has invalid chunk timing.") from exc
+                if (
+                    not math.isfinite(saved_start)
+                    or not math.isfinite(saved_end)
+                    or not math.isfinite(actual_start)
+                    or not math.isfinite(actual_end)
+                    or saved_start < 0
+                    or saved_end <= saved_start
+                    or actual_end <= actual_start
+                ):
+                    raise ValueError("The saved resume checkpoint has non-finite or invalid chunk timing.")
                 if abs(saved_start - actual_start) > 0.002 or abs(saved_end - actual_end) > 0.002:
                     raise ValueError(
                         "The saved resume checkpoint chunk boundaries do not match "
