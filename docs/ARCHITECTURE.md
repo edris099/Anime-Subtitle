@@ -24,7 +24,7 @@ flowchart TD
 
 | Path | Responsibility |
 |---|---|
-| `main.py` | Desktop-first application entry point, CLI routing, orchestration, progress callbacks, and output creation. |
+| `main.py` | Desktop-first application entry point, orchestration, progress callbacks, and output creation. |
 | `core/models.py` | Shared segment and transcription data structures. |
 | `core/pipeline.py` | Common chunked-engine pipeline. |
 | `core/exceptions.py` | Application-specific exceptions. |
