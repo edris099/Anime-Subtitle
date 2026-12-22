@@ -90,7 +90,12 @@ from utils.hardware import (
     validate_device_selection,
 )
 from utils.logger import get_logger, get_recent_logs, setup_logging
-from utils.model_manager import download_model_with_consent, find_cached_model, list_cached_models
+from utils.model_manager import (
+    download_model_with_consent,
+    find_cached_model,
+    list_cached_models,
+    remove_cached_model,
+)
 from utils.media import extract_subtitle_track, probe_media
 from subtitle.alignment import offset_segments
 from subtitle.editor import apply_segment_text_edits, apply_translation_text
@@ -1992,6 +1997,21 @@ class MainWindow(ctk.CTk):
                     justify="left",
                     wraplength=width - 8,
                 ).pack(side="left", padx=PAD_XS, pady=PAD_SM)
+            if installed:
+                active = (
+                    self._engine_var.get() == "offline"
+                    and model_size == self._model_var.get()
+                )
+                ctk.CTkButton(
+                    row,
+                    text="Active" if active else "Remove",
+                    width=76,
+                    state="disabled" if active else "normal",
+                    fg_color="transparent" if active else color("error"),
+                    command=lambda name=model_size, window=dialog: (
+                        self._remove_cached_model_from_inventory(name, window)
+                    ),
+                ).pack(side="left", padx=PAD_XS, pady=PAD_SM)
 
         ctk.CTkLabel(
             dialog,
@@ -1999,14 +2019,62 @@ class MainWindow(ctk.CTk):
                 "* Quality, speed, download size, RAM and GPU memory figures are "
                 "approximate planning estimates, not measured guarantees. "
                 "CUDA compatibility also requires detectable/adequate VRAM. "
-                "This view is read-only: it does not download, repair, delete, "
-                "or change the selected model."
+                "Removing a model requires confirmation; the selected offline model "
+                "is protected. Inventory listing itself never changes model files."
             ),
             font=FONT_SMALL,
             text_color=color("muted"),
             wraplength=840,
             justify="left",
         ).pack(anchor="w", padx=PAD_LG, pady=(0, PAD_LG))
+
+    def _remove_cached_model_from_inventory(
+        self, model_size: str, dialog: ctk.CTkToplevel
+    ) -> None:
+        """Remove a non-active model only after an explicit confirmation."""
+        if (
+            (self._worker and self._worker.is_running())
+            or (self._subtitle_worker and self._subtitle_worker.is_running())
+            or (self._model_download_thread and self._model_download_thread.is_alive())
+        ):
+            messagebox.showwarning(
+                "Model is busy",
+                "Wait until background processing or model download has finished.",
+                parent=dialog,
+            )
+            return
+        if not messagebox.askyesno(
+            "Remove offline model?",
+            f"Remove the cached {model_size} model from this computer? "
+            "This cannot be undone. The active offline model is protected.",
+            parent=dialog,
+        ):
+            return
+        active_model = (
+            self._model_var.get() if self._engine_var.get() == "offline" else None
+        )
+        try:
+            removed = remove_cached_model(
+                model_size, active_model_size=active_model, confirmed=True
+            )
+        except Exception as exc:
+            messagebox.showerror("Model removal failed", str(exc), parent=dialog)
+            return
+        if not removed:
+            messagebox.showinfo(
+                "Model not found",
+                f"The {model_size} model is no longer in the local cache.",
+                parent=dialog,
+            )
+        else:
+            _logger.info("Removed cached offline model: %s", model_size)
+            messagebox.showinfo(
+                "Model removed",
+                f"The cached {model_size} model was removed.",
+                parent=dialog,
+            )
+        dialog.destroy()
+        self._show_model_inventory()
 
     def _test_cloudflare_connection(self) -> None:
         """Test Cloudflare credentials and endpoint without uploading user media."""
