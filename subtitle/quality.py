@@ -48,7 +48,7 @@ def _normalized_text(value: str) -> str:
 def _normalized_tokens(value: str) -> list[str]:
     normalized = unicodedata.normalize("NFKC", value).casefold()
     normalized = normalized.translate(str.maketrans({"ي": "ی", "ك": "ک", "ـ": ""}))
-    return re.findall(r"[^\\W_]+", normalized, flags=re.UNICODE)
+    return re.findall(r"[^\W_]+", normalized, flags=re.UNICODE)
 
 
 def _validate_threshold(name: str, value: Any, *, upper: float | None = None) -> float:
