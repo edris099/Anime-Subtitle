@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 
 class ModelNotInstalledError(RuntimeError):
@@ -15,7 +14,10 @@ def _validate_model_directory(model_path: str | Path) -> Path:
     if not path.is_dir():
         raise RuntimeError(f"Model directory does not exist: {path}")
     required = ("model.bin", "config.json")
-    missing = [name for name in required if not (path / name).is_file() or (path / name).stat().st_size <= 0]
+    missing = [
+        name for name in required
+        if not (path / name).is_file() or (path / name).stat().st_size <= 0
+    ]
     if missing:
         raise RuntimeError(
             "The local model is incomplete or damaged; missing/empty files: "
