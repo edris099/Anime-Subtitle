@@ -52,7 +52,7 @@ def test_process_video_runs_pipeline_and_exports_srt(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
     monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
     monkeypatch.setattr(main, "cleanup_chunks", lambda value: cleaned.append(value))
-    monkeypatch.setattr(main, "OfflineEngine", lambda model_size: fake_engine)
+    monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: fake_engine)
 
     result = main.process_video(
         video_path=video,
@@ -68,6 +68,8 @@ def test_process_video_runs_pipeline_and_exports_srt(tmp_path, monkeypatch):
     assert "Test subtitle" in output.read_text(encoding="utf-8")
     assert result["segments"][0]["text"] == "Test subtitle"
     assert result["engine"] == "offline"
+    assert result["device"] == "cpu"
+    assert result["compute_type"] == "int8"
     assert cleaned == [chunks]
     assert fake_engine.unloaded is True
     assert any(stage == "transcription" for stage, _, _ in progress)
@@ -88,7 +90,7 @@ def test_process_video_cleans_chunks_when_transcription_fails(tmp_path, monkeypa
     monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
     monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
     monkeypatch.setattr(main, "cleanup_chunks", lambda value: cleaned.append(value))
-    monkeypatch.setattr(main, "OfflineEngine", lambda model_size: BrokenEngine())
+    monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: BrokenEngine())
 
     with pytest.raises(RuntimeError, match="synthetic failure"):
         main.process_video(
@@ -111,31 +113,5 @@ def test_main_launches_gui_when_no_arguments_are_given(monkeypatch):
 
     monkeypatch.setattr(interface, "run_gui", lambda: launched.append(True))
 
-    assert main.main([]) == 0
+    assert main.main() == 0
     assert launched == [True]
-
-
-def test_main_cli_flag_keeps_interactive_terminal_workflow(monkeypatch, tmp_path):
-    video = tmp_path / "episode.mkv"
-    video.write_bytes(b"video")
-    calls = []
-
-    monkeypatch.setattr(main, "setup_logging", lambda: None)
-    monkeypatch.setattr(main, "_check_config_or_warn", lambda: None)
-    monkeypatch.setattr("builtins.input", lambda _prompt: str(video))
-    monkeypatch.setattr(main, "_ask_for_engine", lambda: "offline")
-    monkeypatch.setattr(
-        main,
-        "process_video",
-        lambda **kwargs: calls.append(kwargs) or {
-            "engine": "offline",
-            "segments": [],
-            "output_path": str(tmp_path / "episode.srt"),
-            "performance": {},
-        },
-    )
-    monkeypatch.setattr(main, "_print_result", lambda _result: None)
-
-    assert main.main(["--cli"]) == 0
-    assert len(calls) == 1
-    assert calls[0]["video_path"] == str(video)
