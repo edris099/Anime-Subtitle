@@ -66,7 +66,12 @@ from gui.styles import (
     apply_theme,
     color,
 )
-from gui.worker import TranscriptionWorker, WorkerConfig
+from gui.worker import (
+    SubtitleExtractionConfig,
+    SubtitleExtractionWorker,
+    TranscriptionWorker,
+    WorkerConfig,
+)
 from utils.hardware import (
     get_device_capabilities,
     get_model_resource_warning,
@@ -541,6 +546,7 @@ class MainWindow(ctk.CTk):
         self.minsize(GUI_MIN_WIDTH, GUI_MIN_HEIGHT + 80)
 
         self._worker: TranscriptionWorker | None = None
+        self._subtitle_worker: SubtitleExtractionWorker | None = None
         self._poll_job: str | None = None
         self._last_result: dict[str, Any] | None = None
         self._review_dialog: QualityReviewDialog | None = None
@@ -561,6 +567,8 @@ class MainWindow(ctk.CTk):
         self._subtitle_track_choices: dict[str, int | None] = {
             "No internal subtitle track": None
         }
+        self._subtitle_track_details: dict[str, dict[str, Any]] = {}
+        self._ocr_language_var = ctk.StringVar(value="")
         self._sync_offset_var = ctk.StringVar(value="0")
         self._engine_var = ctk.StringVar(value="offline")
         self._model_var = ctk.StringVar(value=DEFAULT_MODEL)
@@ -871,6 +879,7 @@ class MainWindow(ctk.CTk):
             variable=self._subtitle_track_var,
             values=["No internal subtitle track"],
             width=280,
+            command=self._on_subtitle_track_selected,
         )
         self._subtitle_track_menu.grid(
             row=9, column=1, columnspan=2, sticky="w",
@@ -884,9 +893,26 @@ class MainWindow(ctk.CTk):
             row=9, column=3, sticky="w", padx=(0, PAD_MD), pady=(0, PAD_MD)
         )
 
+        ctk.CTkLabel(
+            parent,
+            text="PGS OCR language (e.g. eng, jpn, fas)",
+            font=FONT_SMALL,
+            text_color=color("muted"),
+        ).grid(row=10, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_MD))
+        self._ocr_language_entry = ctk.CTkEntry(
+            parent,
+            textvariable=self._ocr_language_var,
+            placeholder_text="Use track language",
+            width=190,
+        )
+        self._ocr_language_entry.grid(
+            row=10, column=1, columnspan=2, sticky="w",
+            padx=(0, PAD_SM), pady=(0, PAD_MD),
+        )
+
         subtitle_tools = ctk.CTkFrame(parent, fg_color="transparent")
         subtitle_tools.grid(
-            row=10, column=0, columnspan=5, sticky="ew",
+            row=11, column=0, columnspan=5, sticky="ew",
             padx=PAD_MD, pady=(0, PAD_MD),
         )
         ctk.CTkButton(
@@ -1257,8 +1283,10 @@ class MainWindow(ctk.CTk):
             self._audio_track_var.set("Automatic (first audio track)")
             self._audio_track_menu.configure(values=["Automatic (first audio track)"])
             self._subtitle_track_choices = {"No internal subtitle track": None}
+            self._subtitle_track_details = {}
             self._subtitle_track_var.set("No internal subtitle track")
             self._subtitle_track_menu.configure(values=["No internal subtitle track"])
+            self._ocr_language_var.set("")
             self._media_info_label.configure(
                 text=f"Media inspection unavailable: {exc}",
                 text_color=color("warning"),
@@ -1299,6 +1327,7 @@ class MainWindow(ctk.CTk):
         self._audio_track_var.set(labels[0])
 
         subtitle_choices: dict[str, int | None] = {}
+        subtitle_details: dict[str, dict[str, Any]] = {}
         subtitle_labels: list[str] = []
         subtitle_streams = info.get("subtitle_streams", [])
         for position, stream in enumerate(subtitle_streams, start=1):
@@ -1311,18 +1340,24 @@ class MainWindow(ctk.CTk):
             if stream.get("title"):
                 parts.append(str(stream["title"]))
             parts.append(str(stream.get("codec") or "unknown"))
-            if not stream.get("extractable"):
-                parts.append("image-based / not text-extractable")
+            if stream.get("ocr_supported"):
+                parts.append("PGS image · OCR supported")
+            elif not stream.get("extractable"):
+                parts.append("image-based / OCR unavailable")
             label = " · ".join(parts)
             subtitle_labels.append(label)
             subtitle_choices[label] = stream_index
+            subtitle_details[label] = dict(stream)
 
         if not subtitle_labels:
             subtitle_labels = ["No internal subtitle track"]
             subtitle_choices = {"No internal subtitle track": None}
+            subtitle_details = {}
         self._subtitle_track_choices = subtitle_choices
+        self._subtitle_track_details = subtitle_details
         self._subtitle_track_menu.configure(values=subtitle_labels)
         self._subtitle_track_var.set(subtitle_labels[0])
+        self._on_subtitle_track_selected(subtitle_labels[0])
 
         duration = info.get("duration")
         duration_text = f"{duration:.1f} s" if isinstance(duration, (int, float)) else "unknown"
@@ -1342,8 +1377,17 @@ class MainWindow(ctk.CTk):
             text_color=color("muted"),
         )
 
+    def _on_subtitle_track_selected(self, selection: str | None = None) -> None:
+        """Pre-fill the OCR language from the selected subtitle track metadata."""
+        label = selection or self._subtitle_track_var.get()
+        details = self._subtitle_track_details.get(label, {})
+        language = str(details.get("language") or "").strip()
+        self._ocr_language_var.set(
+            "" if language.lower() in {"", "und", "unknown"} else language
+        )
+
     def _extract_selected_subtitle(self) -> None:
-        """Extract the chosen embedded text subtitle track to the output folder."""
+        """Extract a text subtitle or OCR a bitmap PGS track into editable SRT."""
         media_path = self._video_var.get().strip()
         if not media_path or not Path(media_path).is_file():
             messagebox.showwarning(
@@ -1362,11 +1406,43 @@ class MainWindow(ctk.CTk):
             )
             return
 
+        selected_label = self._subtitle_track_var.get()
+        details = self._subtitle_track_details.get(selected_label, {})
+        output_dir = self._output_dir_var.get().strip() or None
+        if details.get("ocr_supported"):
+            if self._subtitle_worker is not None and self._subtitle_worker.is_running():
+                messagebox.showwarning(
+                    "OCR already running",
+                    "A PGS subtitle OCR task is already running.",
+                )
+                return
+            language = self._ocr_language_var.get().strip()
+            if not language:
+                messagebox.showwarning(
+                    "OCR language required",
+                    "The track has no language tag. Enter its language code, for example eng or jpn.",
+                )
+                return
+            self._extract_subtitle_button.configure(state="disabled")
+            self._start_button.configure(state="disabled")
+            self._cancel_button.configure(state="normal")
+            self._status_var.set("Extracting PGS subtitle and running OCR…")
+            self._subtitle_worker = SubtitleExtractionWorker(
+                SubtitleExtractionConfig(
+                    media_path=media_path,
+                    subtitle_stream_index=subtitle_stream_index,
+                    ocr_language=language,
+                    output_dir=output_dir,
+                )
+            )
+            self._subtitle_worker.start()
+            return
+
         try:
             output_path = extract_subtitle_track(
                 media_path,
                 subtitle_stream_index,
-                output_dir=self._output_dir_var.get().strip() or None,
+                output_dir=output_dir,
             )
         except Exception as exc:
             messagebox.showerror("Subtitle extraction failed", str(exc))
@@ -1872,7 +1948,10 @@ class MainWindow(ctk.CTk):
     def _on_cancel(self) -> None:
         if self._worker and self._worker.is_running():
             self._worker.cancel()
-            self._status_var.set("Cancelling…")
+            self._status_var.set("Cancelling transcription…")
+        elif self._subtitle_worker and self._subtitle_worker.is_running():
+            self._subtitle_worker.cancel()
+            self._status_var.set("Cancelling PGS OCR…")
 
     def _set_running(self, running: bool) -> None:
         self._start_button.configure(state="disabled" if running else "normal")
@@ -1887,7 +1966,32 @@ class MainWindow(ctk.CTk):
         if worker is not None:
             for event in worker.drain():
                 self._handle_event(event)
+        subtitle_worker = self._subtitle_worker
+        if subtitle_worker is not None:
+            for event in subtitle_worker.drain():
+                self._handle_subtitle_extraction_event(event)
         self._poll_job = self.after(_POLL_INTERVAL_MS, self._poll_queue)
+
+    def _handle_subtitle_extraction_event(self, event) -> None:
+        """Render completion, cancellation, or error from the background OCR worker."""
+        self._extract_subtitle_button.configure(state="normal")
+        self._set_running(False)
+        if event.kind == "done":
+            output_path = event.result.get("output_path") if event.result else ""
+            self._status_var.set("PGS OCR finished.")
+            messagebox.showinfo(
+                "PGS subtitle converted",
+                f"OCR subtitle saved to:\\n{output_path}",
+            )
+        elif event.kind == "error":
+            self._status_var.set("PGS OCR failed.")
+            messagebox.showerror("PGS subtitle OCR failed", event.message)
+        elif event.kind == "cancelled":
+            self._status_var.set("PGS OCR cancelled.")
+            messagebox.showinfo(
+                "PGS OCR cancelled",
+                event.message or "The OCR task was cancelled.",
+            )
 
     def _handle_event(self, event) -> None:
         if event.kind == "progress":
@@ -2137,15 +2241,22 @@ class MainWindow(ctk.CTk):
         if self._closing:
             return
 
-        if self._worker and self._worker.is_running():
+        transcription_running = bool(self._worker and self._worker.is_running())
+        subtitle_ocr_running = bool(
+            self._subtitle_worker and self._subtitle_worker.is_running()
+        )
+        if transcription_running or subtitle_ocr_running:
             if not messagebox.askyesno(
                 "Quit",
-                "A transcription is running. Cancel it and close when it stops?",
+                "A background task is running. Cancel it and close when it stops?",
             ):
                 return
             self._closing = True
-            self._status_var.set("Cancelling… waiting for the current operation to stop.")
-            self._worker.cancel()
+            self._status_var.set("Cancelling… waiting for background tasks to stop.")
+            if self._worker and transcription_running:
+                self._worker.cancel()
+            if self._subtitle_worker and subtitle_ocr_running:
+                self._subtitle_worker.cancel()
             self.after(_POLL_INTERVAL_MS, self._wait_for_worker_shutdown)
             return
 
@@ -2153,12 +2264,18 @@ class MainWindow(ctk.CTk):
 
     def _wait_for_worker_shutdown(self) -> None:
         """Keep Tk alive until the worker has observed cancellation and exited."""
-        if self._worker and self._worker.is_running():
+        transcription_running = bool(self._worker and self._worker.is_running())
+        subtitle_ocr_running = bool(
+            self._subtitle_worker and self._subtitle_worker.is_running()
+        )
+        if transcription_running or subtitle_ocr_running:
             self.after(_POLL_INTERVAL_MS, self._wait_for_worker_shutdown)
             return
 
         if self._worker and self._worker._thread is not None:
             self._worker._thread.join(timeout=0)
+        if self._subtitle_worker and self._subtitle_worker._thread is not None:
+            self._subtitle_worker._thread.join(timeout=0)
         self._finalize_close()
 
     def _finalize_close(self) -> None:
