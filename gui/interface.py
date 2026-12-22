@@ -19,12 +19,22 @@ The interface never blocks on I/O: all transcription work happens on
 from __future__ import annotations
 
 import math
+from datetime import datetime, timezone
 from pathlib import Path
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, simpledialog
 from typing import Any
 
 import customtkinter as ctk
 
+from core.projects import (
+    backup_subtitle_file,
+    create_project,
+    default_projects_root,
+    export_project_zip,
+    list_projects,
+    open_project,
+    update_project,
+)
 from config import (
     DEFAULT_CHUNK_LENGTH_SECONDS,
     DEFAULT_MODEL,
@@ -179,6 +189,7 @@ class MainWindow(ctk.CTk):
         self._worker: TranscriptionWorker | None = None
         self._poll_job: str | None = None
         self._last_result: dict[str, Any] | None = None
+        self._current_project: dict[str, Any] | None = None
         self._closing = False
 
         # StringVars
@@ -230,16 +241,39 @@ class MainWindow(ctk.CTk):
         ).grid(row=0, column=0, sticky="w")
 
         ctk.CTkButton(
-            header, text="Credentials", width=120, height=32,
-            fg_color="transparent", border_width=1, text_color=color("text"),
-            command=self._open_credentials,
+            header, text="New project", width=92, height=32,
+            command=self._create_new_project,
         ).grid(row=0, column=1, padx=(PAD_SM, 0))
 
         ctk.CTkButton(
-            header, text="Log", width=80, height=32,
+            header, text="Open", width=68, height=32,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._open_project_dialog,
+        ).grid(row=0, column=2, padx=(PAD_XS, 0))
+
+        ctk.CTkButton(
+            header, text="Recent", width=72, height=32,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._show_project_history,
+        ).grid(row=0, column=3, padx=(PAD_XS, 0))
+
+        ctk.CTkButton(
+            header, text="Project ZIP", width=88, height=32,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._export_current_project,
+        ).grid(row=0, column=4, padx=(PAD_XS, 0))
+
+        ctk.CTkButton(
+            header, text="Credentials", width=104, height=32,
+            fg_color="transparent", border_width=1, text_color=color("text"),
+            command=self._open_credentials,
+        ).grid(row=0, column=5, padx=(PAD_XS, 0))
+
+        ctk.CTkButton(
+            header, text="Log", width=58, height=32,
             fg_color="transparent", border_width=1, text_color=color("text"),
             command=self._toggle_log,
-        ).grid(row=0, column=2, padx=(PAD_SM, 0))
+        ).grid(row=0, column=6, padx=(PAD_XS, 0))
 
         # Settings panel
         settings = ctk.CTkFrame(self, fg_color=color("panel"), corner_radius=RADIUS_MD)
@@ -561,6 +595,257 @@ class MainWindow(ctk.CTk):
             text_color = color("warning") if "may" in message or "demanding" in message else color("success")
 
         self._hardware_status_label.configure(text=message, text_color=text_color)
+
+    # ------------------------------------------------------------------ #
+    # Project lifecycle
+    # ------------------------------------------------------------------ #
+
+    def _project_settings_snapshot(self) -> dict[str, Any]:
+        return {
+            "engine": self._engine_var.get(),
+            "model_size": self._model_var.get(),
+            "device": self._device_var.get(),
+            "compute_type": self._compute_type_var.get(),
+            "language": self._language_var.get(),
+            "chunk_length": self._chunk_var.get(),
+            "overlap": self._overlap_var.get(),
+            "export_formats": [
+                fmt for fmt, enabled in (
+                    ("srt", self._export_srt_var.get()),
+                    ("vtt", self._export_vtt_var.get()),
+                    ("txt", self._export_txt_var.get()),
+                ) if enabled
+            ],
+            "output_directory": self._output_dir_var.get(),
+        }
+
+    def _save_project_state(
+        self,
+        *,
+        status: str | None = None,
+        result: dict[str, Any] | None = None,
+        history_event: str | None = None,
+        checkpoint: dict[str, Any] | None = None,
+    ) -> None:
+        if not self._current_project:
+            return
+
+        changes: dict[str, Any] = {
+            "settings": self._project_settings_snapshot(),
+            "source_media_path": (
+                str(Path(self._video_var.get()).expanduser().resolve())
+                if self._video_var.get().strip() and Path(self._video_var.get()).is_file()
+                else self._current_project.get("source_media_path")
+            ),
+        }
+        if status is not None:
+            changes["status"] = status
+        if checkpoint is not None:
+            changes["checkpoint"] = checkpoint
+        elif status in {"completed", "error", "cancelled"}:
+            changes["checkpoint"] = None
+
+        if result is not None:
+            output_paths = result.get("output_paths") or {}
+            changes["outputs"] = {
+                **self._current_project.get("outputs", {}),
+                **{str(key): str(value) for key, value in output_paths.items()},
+            }
+
+        if history_event:
+            history = list(self._current_project.get("history") or [])
+            history.append({
+                "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "event": history_event,
+                "status": status or self._current_project.get("status", "unknown"),
+            })
+            changes["history"] = history[-100:]
+
+        try:
+            self._current_project = update_project(
+                self._current_project["project_path"], changes
+            )
+        except Exception as exc:
+            _logger.exception("Could not save project state")
+            messagebox.showwarning(
+                "Project save warning",
+                f"The project state could not be saved:\n{exc}",
+                parent=self,
+            )
+
+    def _activate_project(self, project: dict[str, Any]) -> None:
+        self._current_project = project
+        exports_dir = Path(project["project_path"]) / "exports"
+        exports_dir.mkdir(parents=True, exist_ok=True)
+        self._output_dir_var.set(str(exports_dir))
+
+        source = project.get("source_media_path")
+        if isinstance(source, str) and Path(source).is_file():
+            self._video_var.set(source)
+            self._inspect_selected_media(source)
+        else:
+            self._video_var.set("")
+            if source:
+                self._media_info_label.configure(
+                    text=f"Previous source file is unavailable: {source}",
+                    text_color=color("warning"),
+                )
+
+        self.title(f"{GUI_WINDOW_TITLE} — {project['name']}")
+        self._status_var.set(f"Project opened: {project['name']}")
+
+    def _create_new_project(self) -> None:
+        if self._worker and self._worker.is_running():
+            messagebox.showwarning(
+                "Processing active",
+                "Wait for the current job to stop first.",
+                parent=self,
+            )
+            return
+
+        media = self._video_var.get().strip()
+        suggested_name = (
+            Path(media).stem if media and Path(media).is_file() else "New Project"
+        )
+        name = simpledialog.askstring(
+            "New project",
+            "Project name:",
+            initialvalue=suggested_name,
+            parent=self,
+        )
+        if name is None:
+            return
+
+        try:
+            project = create_project(
+                name,
+                source_media_path=media if media and Path(media).is_file() else None,
+            )
+        except Exception as exc:
+            messagebox.showerror("Could not create project", str(exc), parent=self)
+            return
+
+        self._activate_project(project)
+        self._save_project_state(status="created", history_event="created")
+        messagebox.showinfo(
+            "Project created",
+            f"Project saved locally at:\n{project['project_path']}",
+            parent=self,
+        )
+
+    def _load_project(self, project_path: str | Path) -> None:
+        if self._worker and self._worker.is_running():
+            messagebox.showwarning(
+                "Processing active",
+                "Wait for the current job to stop first.",
+                parent=self,
+            )
+            return
+        try:
+            project = open_project(project_path)
+        except Exception as exc:
+            messagebox.showerror("Could not open project", str(exc), parent=self)
+            return
+        self._activate_project(project)
+
+    def _open_project_dialog(self) -> None:
+        selected = filedialog.askopenfilename(
+            title="Open AnimeSubtitle project",
+            initialdir=str(default_projects_root()),
+            filetypes=[
+                ("AnimeSubtitle project", "project.json"),
+                ("JSON files", "*.json"),
+                ("All files", "*.*"),
+            ],
+        )
+        if selected:
+            self._load_project(selected)
+
+    def _show_project_history(self) -> None:
+        projects = list_projects()
+        if not projects:
+            messagebox.showinfo(
+                "Recent projects", "No local projects were found.", parent=self
+            )
+            return
+
+        window = ctk.CTkToplevel(self)
+        window.title("Recent projects")
+        window.geometry("560x440")
+        window.transient(self)
+        window.grab_set()
+
+        ctk.CTkLabel(
+            window,
+            text="Recent local projects",
+            font=FONT_SUBTITLE,
+            text_color=color("text"),
+        ).pack(anchor="w", padx=PAD_LG, pady=(PAD_LG, PAD_SM))
+
+        items = ctk.CTkScrollableFrame(window, label_text="")
+        items.pack(fill="both", expand=True, padx=PAD_LG, pady=(0, PAD_LG))
+        for project in projects[:50]:
+            modified = project.get("updated_at", "")
+            title = f"{project.get('name', 'Unnamed')} · {project.get('status', 'unknown')}"
+            description = f"{modified} · {project.get('project_path', '')}"
+            card = ctk.CTkFrame(items, fg_color="transparent")
+            card.pack(fill="x", pady=PAD_XS)
+            ctk.CTkButton(
+                card,
+                text=title,
+                anchor="w",
+                command=lambda path=project["project_path"]: (
+                    window.destroy(), self._load_project(path)
+                ),
+            ).pack(fill="x")
+            ctk.CTkLabel(
+                card,
+                text=description,
+                font=FONT_SMALL,
+                text_color=color("muted"),
+                anchor="w",
+                justify="left",
+                wraplength=480,
+            ).pack(fill="x", padx=PAD_SM, pady=(0, PAD_XS))
+
+    def _export_current_project(self) -> None:
+        if not self._current_project:
+            messagebox.showwarning(
+                "No project", "Create or open a project first.", parent=self
+            )
+            return
+
+        suggested = f"{self._current_project['name']}.zip"
+        selected = filedialog.asksaveasfilename(
+            title="Export project ZIP",
+            initialdir=str(Path(self._current_project["project_path"]).parent),
+            initialfile=suggested,
+            defaultextension=".zip",
+            filetypes=[("ZIP archive", "*.zip")],
+        )
+        if not selected:
+            return
+
+        include_media = False
+        source = self._current_project.get("source_media_path")
+        if source and Path(source).is_file():
+            include_media = messagebox.askyesno(
+                "Include source media?",
+                "Include the original video/audio file in this ZIP? The archive may be large.",
+                parent=self,
+            )
+        try:
+            output = export_project_zip(
+                self._current_project["project_path"],
+                selected,
+                include_media=include_media,
+            )
+        except Exception as exc:
+            messagebox.showerror("Project export failed", str(exc), parent=self)
+            return
+        messagebox.showinfo(
+            "Project exported", f"ZIP created at:\n{output}", parent=self
+        )
 
     def _browse_video(self) -> None:
         path = filedialog.askopenfilename(
