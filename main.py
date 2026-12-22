@@ -111,22 +111,23 @@ def _validate_segments(segments: Any) -> list[dict[str, Any]]:
     return valid_segments
 
 
-def _project_working_directories(output_dir: str | Path | None) -> tuple[Path, Path]:
+def _project_working_directories(\n    output_dir: str | Path | None, project_path: str | Path | None = None\n) -> tuple[Path, Path]:
     """Return persistent intermediate directories for an active project.
 
     Standalone runs retain the legacy OUTPUT_DIR behaviour. GUI projects use
     their dedicated audio/ and chunks/ folders so the project cleanup UI can
     inventory retained intermediates without touching unrelated user files.
     """
-    if output_dir is not None:
+    project_dir = Path(project_path).expanduser().resolve() if project_path else None
+    if project_dir is None and output_dir is not None:
         selected = Path(output_dir).expanduser().resolve()
         project_dir = selected.parent if selected.name.casefold() == "exports" else None
-        if project_dir is not None and (project_dir / "project.json").is_file():
-            audio_dir = project_dir / "audio"
-            chunks_dir = project_dir / "chunks"
-            audio_dir.mkdir(parents=True, exist_ok=True)
-            chunks_dir.mkdir(parents=True, exist_ok=True)
-            return audio_dir, chunks_dir
+    if project_dir is not None and (project_dir / "project.json").is_file():
+        audio_dir = project_dir / "audio"
+        chunks_dir = project_dir / "chunks"
+        audio_dir.mkdir(parents=True, exist_ok=True)
+        chunks_dir.mkdir(parents=True, exist_ok=True)
+        return audio_dir, chunks_dir
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     return OUTPUT_DIR, OUTPUT_DIR
 
@@ -303,7 +304,7 @@ def process_video(
 
     notify("audio_extraction", 0, 0)
     check_cancel("audio extraction")
-    audio_work_dir, chunk_work_dir = _project_working_directories(output_dir)
+    audio_work_dir, chunk_work_dir = _project_working_directories(output_dir, project_path)
     audio_destination = audio_work_dir / f"{video.stem}_audio_{uuid.uuid4().hex}.wav"
     with tracker.measure("audio_extraction"):
         audio_path = extract_audio(
