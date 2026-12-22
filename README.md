@@ -9,7 +9,7 @@ A personal Windows desktop application that generates and exports subtitles from
 3. Create or open a local project.
 4. Choose **Offline** or **Cloudflare** processing.
 5. For Offline, select the Whisper model, language, processing device, and compute type.
-6. Adjust chunk length and overlap when needed.
+6. Adjust chunk length and overlap when needed (defaults: 30 s / 3 s); use the `?` help control for bilingual guidance.
 7. Choose one or more output formats: SRT, WebVTT (VTT), and plain-text TXT.
 8. Start processing and review the generated subtitle segments.
 9. Import an external SRT/WebVTT subtitle when needed, synchronize it with a signed offset, and save the synchronized file.
