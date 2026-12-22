@@ -179,13 +179,16 @@ def process_video(
         should_cancel: Callable[[], bool] | None = None,
         resume_checkpoint: dict[str, Any] | None = None,
         checkpoint_callback: Callable[[dict[str, Any] | None], None] | None = None,
+        review_callback: Callable[[dict[str, Any]], bool] | None = None,
 ) -> dict[str, Any]:
     """Transcribe a video and save a new SRT file.
 
     ``progress_callback`` is called as ``callback(stage, current, total)``
     where ``total`` is 0 when unknown. ``should_cancel`` is polled before each
     chunk and during FFmpeg calls; returning True aborts with
-    ``OperationCancelledError``.
+    ``OperationCancelledError``. When supplied, ``review_callback`` receives
+    the completed transcript and quality report before any subtitle is written;
+    it must return True to approve the requested exports.
     """
     total_started = time.perf_counter()
     tracker = PerformanceTracker()
@@ -568,6 +571,44 @@ def process_video(
     destination_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     destination_dir = destination_dir.expanduser().resolve()
     output_paths = _next_output_paths(video, engine_name, destination_dir, selected_formats)
+    primary_format = "srt" if "srt" in selected_formats else selected_formats[0]
+    output_path = output_paths[primary_format]
+
+    tracker.timings["main_module_import"] = MODULE_IMPORT_SECONDS
+    result.update({
+        "raw_segments": raw_segments,
+        "segments": segments,
+        "quality_report": quality_report,
+        "output_paths": {
+            output_format: str(path) for output_format, path in output_paths.items()
+        },
+        "audio_stream_index": audio_stream_index,
+        "engine": engine_name,
+        "device": device if engine_name == "offline" else None,
+        "compute_type": compute_type if engine_name == "offline" else None,
+        "requested_language": language,
+        "effective_language": effective_language,
+        "video_path": str(video),
+        "audio_path": str(audio_path.resolve()),
+        "output_path": str(output_path),
+        "export_pending": callable(review_callback),
+    })
+
+    if callable(review_callback):
+        check_cancel("pre-export review")
+        with tracker.measure("pre_export_review"):
+            approved = bool(review_callback(result))
+        if not approved:
+            # Keep completed chunk checkpoints on disk so the user can retry
+            # export without repeating model inference.
+            result["export_approved"] = False
+            result["proposed_output_paths"] = dict(result["output_paths"])
+            result["output_paths"] = {}
+            result["output_path"] = None
+            result["export_pending"] = False
+            tracker.timings["total_process"] = time.perf_counter() - total_started
+            result["performance"] = tracker.snapshot()
+            return result
 
     writers = {"srt": save_srt, "vtt": save_vtt, "txt": save_txt}
     check_cancel("subtitle export")
@@ -587,27 +628,9 @@ def process_video(
     if result.get("resume_checkpoint") is None:
         persist_checkpoint(None)
 
-    primary_format = "srt" if "srt" in selected_formats else selected_formats[0]
-    output_path = output_paths[primary_format]
-
-    tracker.timings["main_module_import"] = MODULE_IMPORT_SECONDS
+    result["export_approved"] = True
+    result["export_pending"] = False
     tracker.timings["total_process"] = time.perf_counter() - total_started
-
-    result["raw_segments"] = raw_segments
-    result["segments"] = segments
-    result["quality_report"] = quality_report
-    result["output_paths"] = {
-        output_format: str(path) for output_format, path in output_paths.items()
-    }
-    result["audio_stream_index"] = audio_stream_index
-    result["engine"] = engine_name
-    result["device"] = device if engine_name == "offline" else None
-    result["compute_type"] = compute_type if engine_name == "offline" else None
-    result["requested_language"] = language
-    result["effective_language"] = effective_language
-    result["video_path"] = str(video)
-    result["audio_path"] = str(audio_path.resolve())
-    result["output_path"] = str(output_path)
     result["performance"] = tracker.snapshot()
 
     logger.info(

@@ -410,6 +410,125 @@ class SubtitleEditorDialog(ctk.CTkToplevel):
         self.destroy()
 
 
+class QualityReviewDialog(ctk.CTkToplevel):
+    """Show the complete transcript and quality findings before writing exports."""
+
+    def __init__(
+        self,
+        parent: ctk.CTk,
+        result: dict[str, Any],
+        on_decision: Callable[[bool], None],
+    ) -> None:
+        super().__init__(parent)
+        self._on_decision = on_decision
+        self._decided = False
+        self.title("Review subtitles before export")
+        self.geometry("980x720")
+        self.minsize(720, 520)
+        self.transient(parent)
+        self.protocol("WM_DELETE_WINDOW", self._decline)
+
+        heading = ctk.CTkLabel(
+            self,
+            text="Review the transcript and quality warnings",
+            font=FONT_SUBTITLE,
+        )
+        heading.pack(anchor="w", padx=PAD_LG, pady=(PAD_LG, PAD_SM))
+
+        report = result.get("quality_report") or {}
+        score = report.get("score")
+        counts = report.get("issue_counts") or {}
+        score_text = (
+            f"Heuristic score: {score}/100 | "
+            f"{counts.get('high', 0)} high, {counts.get('medium', 0)} medium, "
+            f"{counts.get('low', 0)} low warning(s). "
+            "This score does not verify meaning or translation accuracy."
+            if isinstance(score, int) and not isinstance(score, bool)
+            else "Quality score unavailable; inspect the transcript manually."
+        )
+        ctk.CTkLabel(
+            self,
+            text=score_text,
+            font=FONT_SMALL,
+            wraplength=900,
+            justify="left",
+        ).pack(anchor="w", padx=PAD_LG, pady=(0, PAD_SM))
+
+        text_box = ctk.CTkTextbox(self, font=FONT_MONO, wrap="word")
+        text_box.pack(fill="both", expand=True, padx=PAD_LG, pady=PAD_SM)
+        lines = [
+            "PROPOSED OUTPUTS (not written yet)",
+            *[
+                f"{name.upper()}: {path}"
+                for name, path in (result.get("output_paths") or {}).items()
+            ],
+            "",
+            "QUALITY FINDINGS",
+        ]
+        for issue in report.get("issues", []):
+            if not isinstance(issue, dict):
+                continue
+            index = issue.get("segment_index", "?")
+            lines.append(
+                f"{str(issue.get('severity', 'info')).upper()} — cue {index}: "
+                f"{issue.get('message', issue.get('code', 'Review'))}"
+            )
+        duplicates = report.get("duplicate_candidates", [])
+        for candidate in duplicates:
+            if isinstance(candidate, dict):
+                lines.append(
+                    f"POSSIBLE DUPLICATE — cues {candidate.get('first_index')} and "
+                    f"{candidate.get('second_index')} "
+                    f"({candidate.get('similarity', 0):.0%} text similarity)."
+                )
+        if not report.get("issues") and not duplicates:
+            lines.append("No automatic quality warnings were found.")
+        for note in report.get("notes", []):
+            lines.append(f"NOTE — {note}")
+
+        lines.extend(["", "COMPLETE TRANSCRIPT"])
+        for index, segment in enumerate(result.get("segments", []), start=1):
+            start = segment.get("start", 0.0)
+            end = segment.get("end", 0.0)
+            text = str(segment.get("text", ""))
+            lines.append(f"{index:04d} [{start:7.2f} -> {end:7.2f}]")
+            lines.append(text)
+            lines.append("")
+        text_box.insert("1.0", "\n".join(lines))
+        text_box.configure(state="disabled")
+
+        actions = ctk.CTkFrame(self, fg_color="transparent")
+        actions.pack(fill="x", padx=PAD_LG, pady=(PAD_SM, PAD_LG))
+        ctk.CTkButton(
+            actions,
+            text="Approve and export",
+            command=self._approve,
+        ).pack(side="right", padx=(PAD_SM, 0))
+        ctk.CTkButton(
+            actions,
+            text="Do not export",
+            fg_color="transparent",
+            border_width=1,
+            command=self._decline,
+        ).pack(side="right")
+
+        self.grab_set()
+        self.focus_force()
+
+    def _finish(self, approved: bool) -> None:
+        if self._decided:
+            return
+        self._decided = True
+        self._on_decision(approved)
+        self.destroy()
+
+    def _approve(self) -> None:
+        self._finish(True)
+
+    def _decline(self) -> None:
+        self._finish(False)
+
+
 class MainWindow(ctk.CTk):
     """Top-level application window."""
 
@@ -424,6 +543,7 @@ class MainWindow(ctk.CTk):
         self._worker: TranscriptionWorker | None = None
         self._poll_job: str | None = None
         self._last_result: dict[str, Any] | None = None
+        self._review_dialog: QualityReviewDialog | None = None
         self._current_project: dict[str, Any] | None = None
         self._closing = False
 
@@ -1772,6 +1892,10 @@ class MainWindow(ctk.CTk):
     def _handle_event(self, event) -> None:
         if event.kind == "progress":
             self._handle_progress(event)
+        elif event.kind == "review_required":
+            self._handle_review_required(event)
+        elif event.kind == "review_declined":
+            self._handle_review_declined(event)
         elif event.kind == "done":
             self._handle_done(event)
         elif event.kind == "error":
@@ -1793,6 +1917,41 @@ class MainWindow(ctk.CTk):
 
         if event.total > 0:
             self._progress_bar.set(min(1.0, event.current / event.total))
+
+    def _handle_review_required(self, event) -> None:
+        self._last_result = event.result
+        self._render_results(event.result)
+        self._status_var.set(
+            "Review the transcript and warnings. No subtitle export has been written yet."
+        )
+        self._review_dialog = QualityReviewDialog(
+            self,
+            event.result,
+            self._respond_to_review,
+        )
+
+    def _respond_to_review(self, approved: bool) -> None:
+        if self._worker is not None:
+            self._worker.respond_to_review(approved)
+        self._status_var.set(
+            "Review approved; writing subtitle files…"
+            if approved
+            else "Export declined; no subtitle files were written."
+        )
+        self._review_dialog = None
+
+    def _handle_review_declined(self, event) -> None:
+        self._set_running(False)
+        self._last_result = event.result
+        self._render_results(event.result)
+        self._status_var.set(
+            "Export declined. You can edit the cues or start another review."
+        )
+        self._save_project_state(
+            status="review_declined",
+            result=event.result,
+            history_event="subtitle export declined after review",
+        )
 
     def _handle_done(self, event) -> None:
         self._set_running(False)
@@ -1869,9 +2028,13 @@ class MainWindow(ctk.CTk):
             f"Language: {language}"
             + (f" ({probability:.0%})" if isinstance(probability, (int, float)) else ""),
             f"Segments: {segment_count}",
-            f"Primary output: {output_path}",
+            (
+                f"Planned primary output: {output_path}"
+                if result.get("export_pending") else f"Primary output: {output_path}"
+            ),
             *[
-                f"{format_name.upper()}: {path}"
+                f"Planned {format_name.upper()}: {path}"
+                if result.get("export_pending") else f"{format_name.upper()}: {path}"
                 for format_name, path in output_paths.items()
             ],
             "",

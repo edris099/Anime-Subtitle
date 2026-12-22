@@ -19,7 +19,7 @@ _logger = get_logger("gui.worker")
 
 @dataclass
 class WorkerEvent:
-    kind: str  # "progress" | "done" | "error" | "cancelled"
+    kind: str  # progress, review_required, done, review_declined, error, cancelled
     stage: str = ""
     current: int = 0
     total: int = 0
@@ -53,6 +53,8 @@ class TranscriptionWorker:
         self._thread: threading.Thread | None = None
         self._cancel_event = threading.Event()
         self._queue: queue.Queue[WorkerEvent] = queue.Queue()
+        self._review_response = threading.Event()
+        self._review_decision: bool | None = None
         self._started = False
 
     def start(self) -> None:
@@ -69,6 +71,21 @@ class TranscriptionWorker:
 
     def cancel(self) -> None:
         self._cancel_event.set()
+        self.respond_to_review(False)
+
+    def respond_to_review(self, approved: bool) -> None:
+        """Release the worker after the GUI's pre-export decision."""
+        self._review_decision = bool(approved)
+        self._review_response.set()
+
+    def _review_before_export(self, result: dict[str, Any]) -> bool:
+        self._review_decision = None
+        self._review_response.clear()
+        self._emit(WorkerEvent(kind="review_required", result=result))
+        while not self._review_response.wait(0.1):
+            if self._cancel_event.is_set():
+                return False
+        return bool(self._review_decision)
 
     def is_running(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
@@ -127,6 +144,7 @@ class TranscriptionWorker:
                 should_cancel=self._cancel_event.is_set,
                 resume_checkpoint=cfg.resume_checkpoint,
                 checkpoint_callback=checkpoint_callback,
+                review_callback=self._review_before_export,
             )
 
             if self._cancel_event.is_set():
@@ -134,6 +152,10 @@ class TranscriptionWorker:
                     kind="cancelled",
                     message="Operation cancelled by the user.",
                 ))
+                return
+
+            if result.get("export_approved") is False:
+                self._emit(WorkerEvent(kind="review_declined", result=result))
                 return
 
             _logger.info(

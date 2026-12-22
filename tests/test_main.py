@@ -79,6 +79,68 @@ def test_process_video_runs_pipeline_and_exports_srt(tmp_path, monkeypatch):
     assert any(stage == "transcription" for stage, _, _ in progress)
 
 
+def test_process_video_requests_approval_before_writing_exports(tmp_path, monkeypatch):
+    video = tmp_path / "episode.mkv"
+    video.write_bytes(b"video")
+    audio = tmp_path / "episode.wav"
+    audio.write_bytes(b"audio")
+    chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
+    monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
+    monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
+    monkeypatch.setattr(main, "cleanup_chunks", lambda value: None)
+    monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: FakeOfflineEngine())
+    reviewed = []
+
+    def approve(result):
+        reviewed.append(result)
+        assert result["export_pending"] is True
+        assert result["segments"][0]["text"] == "Test subtitle"
+        assert result["quality_report"]["score"] == 100
+        assert all(not Path(path).exists() for path in result["output_paths"].values())
+        return True
+
+    result = main.process_video(
+        video_path=video,
+        engine_name="offline",
+        language="en",
+        output_dir=tmp_path / "exports",
+        review_callback=approve,
+    )
+
+    assert len(reviewed) == 1
+    assert result["export_approved"] is True
+    assert result["export_pending"] is False
+    assert Path(result["output_path"]).is_file()
+
+
+def test_process_video_declined_review_writes_no_exports(tmp_path, monkeypatch):
+    video = tmp_path / "episode.mkv"
+    video.write_bytes(b"video")
+    audio = tmp_path / "episode.wav"
+    audio.write_bytes(b"audio")
+    chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
+    monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
+    monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
+    monkeypatch.setattr(main, "cleanup_chunks", lambda value: None)
+    monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: FakeOfflineEngine())
+
+    result = main.process_video(
+        video_path=video,
+        engine_name="offline",
+        language="en",
+        output_dir=tmp_path / "exports",
+        review_callback=lambda _result: False,
+    )
+
+    assert result["export_approved"] is False
+    assert result["export_pending"] is False
+    assert result["segments"][0]["text"] == "Test subtitle"
+    assert result["output_paths"] == {}
+    assert result["output_path"] is None
+    assert result["proposed_output_paths"]
+    assert all(not Path(path).exists() for path in result["proposed_output_paths"].values())
+
+
 def test_process_video_cleans_chunks_when_transcription_fails(tmp_path, monkeypatch):
     video = tmp_path / "episode.mkv"
     video.write_bytes(b"video")

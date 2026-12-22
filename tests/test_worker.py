@@ -29,6 +29,57 @@ def test_worker_emits_progress_and_done_events(monkeypatch, tmp_path):
     assert events[-1].result["output_path"] == "out.srt"
 
 
+def test_worker_waits_for_gui_review_before_finishing(monkeypatch, tmp_path):
+    def fake_process_video(**kwargs):
+        assert kwargs["review_callback"]({"segments": [], "quality_report": {}}) is True
+        return {"segments": [], "output_path": "out.srt", "export_approved": True}
+
+    monkeypatch.setattr(worker_module, "process_video", fake_process_video)
+    worker = TranscriptionWorker(WorkerConfig(video_path=str(tmp_path / "ep.mkv")))
+    worker.start()
+    assert worker._thread is not None
+
+    import time
+    deadline = time.monotonic() + 2
+    review_event = None
+    while time.monotonic() < deadline and review_event is None:
+        for event in worker.drain():
+            if event.kind == "review_required":
+                review_event = event
+        time.sleep(0.01)
+    assert review_event is not None
+    assert review_event.result == {"segments": [], "quality_report": {}}
+    assert worker.is_running()
+
+    worker.respond_to_review(True)
+    worker._thread.join(timeout=5)
+    assert not worker.is_running()
+    assert [event.kind for event in worker.drain()] == ["done"]
+
+
+def test_worker_cancellation_releases_pending_review(monkeypatch, tmp_path):
+    def fake_process_video(**kwargs):
+        approved = kwargs["review_callback"]({"segments": []})
+        return {"segments": [], "export_approved": approved}
+
+    monkeypatch.setattr(worker_module, "process_video", fake_process_video)
+    worker = TranscriptionWorker(WorkerConfig(video_path=str(tmp_path / "ep.mkv")))
+    worker.start()
+    assert worker._thread is not None
+
+    import time
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        events = worker.drain()
+        if any(event.kind == "review_required" for event in events):
+            break
+        time.sleep(0.01)
+    worker.cancel()
+    worker._thread.join(timeout=5)
+    assert not worker.is_running()
+    assert any(event.kind == "cancelled" for event in worker.drain())
+
+
 def test_worker_emits_cancelled_event(monkeypatch, tmp_path):
     def fake_process_video(**kwargs):
         raise OperationCancelledError("cancelled in test")

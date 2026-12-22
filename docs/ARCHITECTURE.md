@@ -23,7 +23,10 @@ flowchart TD
     G --> I[Segment validation and review diagnostics]
     H --> I
     I --> J[Overlap reconciliation]
-    J --> K{Selected export formats}
+    J --> J1[Pre-export transcript and quality review]
+    J1 --> J2{User approves export?}
+    J2 -->|No| J3[Keep transcript and chunk checkpoint]
+    J2 -->|Yes| K{Selected export formats}
     K --> L[SRT]
     K --> M[WebVTT]
     K --> N[Plain UTF-8 TXT from raw transcript]
@@ -67,7 +70,7 @@ flowchart TD
 - GUI transcription runs in a worker thread.
 - Each transcription run is associated with a local project. Project manifests store settings, output locations, status, and bounded history entries.
 - Successful chunk transcripts/reports are atomically persisted to a separate resume file. The checkpoint fingerprint binds recovery to the source file metadata and processing settings; completed chunks are skipped on subsequent runs.
-- Progress and result events return to the GUI thread through a queue.
+- Progress, pre-export review requests, and result events return to the GUI thread through a queue. The worker waits for explicit approval before writing subtitle exports; declining keeps completed chunk checkpoints for an export retry.
 - Cancellation is checked during audio operations and between chunks.
 - Temporary chunk files are cleaned after processing or on failure.
 

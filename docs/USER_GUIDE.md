@@ -106,9 +106,9 @@ Resume checkpoints are stored separately from the project manifest under `checkp
 
 ## Quality report and duplicate suggestions
 
-After transcription, the Results panel shows an advisory quality score from 0 to 100, a rating band, and counts of high-, medium-, and low-severity findings. Checks include invalid or extreme cue timing, unusually high reading speed, repeated-word runs, unusual punctuation, control characters, and available engine signals such as low average log probability, high no-speech probability, or high compression ratio.
+After transcription and before export, a review window shows the complete transcript, the proposed output paths, an advisory quality score from 0 to 100, a rating band, and counts of high-, medium-, and low-severity findings. Approve the review to write the selected subtitle formats. Choose **Do not export** to leave the files unwritten; the transcript stays available for editing, and completed audio chunks remain checkpointed so export can be retried without repeating recognition. Checks include invalid or extreme cue timing, unusually high reading speed, repeated-word runs, unusual punctuation, control characters, and available engine signals such as low average log probability, high no-speech probability, or high compression ratio.
 
-The score is heuristic. It is not a measurement of semantic correctness, translation accuracy, or guaranteed recognition quality. Some engines do not return confidence metadata for individual cues; when that information is unavailable, the report says so and uses text/timing checks only.
+The score is heuristic. It is not a measurement of semantic correctness, translation accuracy, or guaranteed recognition quality. Approval is an explicit user decision; it does not mean the subtitles are verified as correct. Some engines do not return confidence metadata for individual cues; when that information is unavailable, the report says so and uses text/timing checks only.
 
 Potential duplicate cues are listed with their cue numbers, text-similarity estimate, and a suggested cue to keep. This is a review aid only: the application does not automatically delete, merge, or rewrite subtitle cues.
 
