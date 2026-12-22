@@ -70,9 +70,11 @@ def delete_project_temporary_files(
             raise ValueError("Symbolic links cannot be deleted through temporary-file management.")
         resolved = target.resolve()
         try:
-            resolved.relative_to(root)
+            resolved_relative = resolved.relative_to(root)
         except ValueError as exc:
             raise ValueError("Temporary file path is outside the project.") from exc
+        if not resolved_relative.parts or resolved_relative.parts[0] not in _MANAGED_DIRS:
+            raise ValueError("Resolved path is not inside a managed temporary directory.")
         if not resolved.is_file():
             continue
         resolved.unlink()
