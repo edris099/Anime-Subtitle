@@ -87,11 +87,8 @@ def test_duplicate_detector_rejects_invalid_thresholds(kwargs, message):
 
 def test_long_and_fast_cues_are_flagged_without_confidence_data():
     report = analyze_subtitles([
-        {
-            "start": 0.0,
-            "end": 13.0,
-            "text": "This is a fairly long subtitle that might be difficult to read quickly.",
-        }
+        {"start": 0.0, "end": 13.0, "text": "A long on-screen caption."},
+        {"start": 20.0, "end": 22.0, "text": "ABCDEFGHIJKLMNOPQRSTUVWXYZ" * 3},
     ])
     codes = {issue["code"] for issue in report["issues"]}
     assert "long_duration" in codes
