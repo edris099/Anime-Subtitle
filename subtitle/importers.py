@@ -6,9 +6,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-_TIMESTAMP = r"(?:\\d{2,}:)?\\d{2}:\\d{2}[.,]\\d{3}"
+_TIMESTAMP = r"(?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3}"
 _TIMING_LINE = re.compile(
-    rf"(?P<start>{_TIMESTAMP})\\s+-->\\s+(?P<end>{_TIMESTAMP})"
+    rf"(?P<start>{_TIMESTAMP})\s+-->\s+(?P<end>{_TIMESTAMP})"
 )
 
 
