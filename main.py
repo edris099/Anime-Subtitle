@@ -119,6 +119,8 @@ def _project_working_directories(\n    output_dir: str | Path | None, project_pa
     inventory retained intermediates without touching unrelated user files.
     """
     project_dir = Path(project_path).expanduser().resolve() if project_path else None
+    if project_dir is not None and not (project_dir / "project.json").is_file():
+        raise ValueError("The active project path does not contain project.json.")
     if project_dir is None and output_dir is not None:
         selected = Path(output_dir).expanduser().resolve()
         project_dir = selected.parent if selected.name.casefold() == "exports" else None
