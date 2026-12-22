@@ -1405,7 +1405,8 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _on_media_drop(self, event: Any) -> None:
         """Accept one existing media file using Tk's platform-aware list parser."""
-        if self._worker is not None or self._subtitle_worker is not None:
+        if any(worker is not None and worker.is_running()
+               for worker in (self._worker, self._subtitle_worker)):
             return
         paths = self.tk.splitlist(event.data)
         if len(paths) != 1 or not Path(paths[0]).is_file():
