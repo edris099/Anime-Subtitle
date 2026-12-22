@@ -742,6 +742,14 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Could not create project", str(exc), parent=self)
             return
 
+        if self._current_project:
+            self._save_project_state(
+                status="closed",
+                checkpoint={
+                    "recoverable": False,
+                    "note": "The project was switched to another local project.",
+                },
+            )
         self._activate_project(project)
         self._save_project_state(status="created", history_event="created")
         messagebox.showinfo(
@@ -763,6 +771,14 @@ class MainWindow(ctk.CTk):
         except Exception as exc:
             messagebox.showerror("Could not open project", str(exc), parent=self)
             return
+        if self._current_project:
+            self._save_project_state(
+                status="closed",
+                checkpoint={
+                    "recoverable": False,
+                    "note": "The project was switched to another local project.",
+                },
+            )
         self._activate_project(project)
 
     def _open_project_dialog(self) -> None:
@@ -1093,8 +1109,13 @@ class MainWindow(ctk.CTk):
 
         source = self._last_result.get("source_path") or self._last_result.get("video_path")
         initial_stem = Path(str(source)).stem if source else "subtitles"
+        default_dir = (
+            str(Path(self._current_project["project_path"]) / "exports")
+            if self._current_project else ""
+        )
         selected = filedialog.asksaveasfilename(
             title="Save synchronized subtitle",
+            initialdir=default_dir or None,
             initialfile=f"{initial_stem}_synced.srt",
             defaultextension=".srt",
             filetypes=[
@@ -1124,6 +1145,16 @@ class MainWindow(ctk.CTk):
 
         self._last_result["output_path"] = str(saved_path)
         self._last_result["output_paths"] = {suffix.lstrip("."): str(saved_path)}
+        if self._current_project:
+            self._save_project_state(
+                status="edited",
+                result={
+                    "output_paths": {
+                        f"synchronized_{suffix.lstrip('.')}": str(saved_path)
+                    }
+                },
+                history_event="synchronized subtitle saved",
+            )
         self._status_var.set(f"Saved synchronized subtitle: {saved_path.name}")
         self._render_results(self._last_result)
 
