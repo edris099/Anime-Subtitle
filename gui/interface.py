@@ -657,16 +657,19 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             ).grid(row=index // 4, column=index % 4, sticky="ew",
                    padx=PAD_XS, pady=PAD_XS)
 
-        # Keep all settings reachable on small screens without consuming the
-        # results area. The scrollable frame owns the settings grid.
-        settings = ctk.CTkScrollableFrame(
-            self, fg_color=color("panel"), corner_radius=RADIUS_MD,
-            height=230, label_text="Workspace settings",
-        )
+        # Separate workflows into independently scrollable workspace pages.
+        settings = ctk.CTkTabview(self, height=245, corner_radius=RADIUS_MD)
         settings.grid(row=1, column=0, sticky="ew", padx=PAD_LG, pady=PAD_SM)
-        settings.grid_columnconfigure(1, weight=1)
-        settings.grid_columnconfigure(3, weight=1)
-        self._build_settings_row(settings)
+        self._settings_pages = {}
+        for title in ("Media", "Processing", "Export", "Subtitle tools"):
+            page = settings.add(title)
+            page.grid_columnconfigure(0, weight=1)
+            content = ctk.CTkScrollableFrame(page, height=180, fg_color="transparent")
+            content.grid(row=0, column=0, sticky="nsew")
+            content.grid_columnconfigure(1, weight=1)
+            content.grid_columnconfigure(3, weight=1)
+            self._settings_pages[title] = content
+        self._build_settings_row(self._settings_pages["Media"])
 
         # Action bar
         actions = ctk.CTkFrame(self, fg_color="transparent")
@@ -754,6 +757,7 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             row=0, column=4, padx=(PAD_SM, PAD_MD), pady=(PAD_MD, PAD_XS)
         )
 
+        parent = self._settings_pages["Processing"]
         # Engine row
         ctk.CTkLabel(parent, text="Engine", font=FONT_SMALL,
                      text_color=color("muted")).grid(
@@ -899,26 +903,27 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
         )
         self._model_inventory_button.pack(side="left")
 
+        parent = self._settings_pages["Export"]
         # Output row
         ctk.CTkLabel(
             parent, text="Output", font=FONT_SMALL, text_color=color("muted")
         ).grid(
-            row=5, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(PAD_XS, PAD_MD)
+            row=0, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(PAD_XS, PAD_MD)
         )
         ctk.CTkEntry(parent, textvariable=self._output_dir_var, font=FONT_BODY).grid(
-            row=5, column=1, columnspan=3, sticky="ew", pady=(PAD_XS, PAD_MD)
+            row=0, column=1, columnspan=3, sticky="ew", pady=(PAD_XS, PAD_MD)
         )
         ctk.CTkButton(parent, text="Browse", width=80, command=self._browse_output).grid(
-            row=5, column=4, padx=(PAD_SM, PAD_MD), pady=(PAD_XS, PAD_MD)
+            row=0, column=4, padx=(PAD_SM, PAD_MD), pady=(PAD_XS, PAD_MD)
         )
 
         ctk.CTkLabel(
             parent, text="Export formats", font=FONT_SMALL,
             text_color=color("muted"),
-        ).grid(row=6, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_MD))
+        ).grid(row=1, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_MD))
         export_row = ctk.CTkFrame(parent, fg_color="transparent")
         export_row.grid(
-            row=6, column=1, columnspan=4, sticky="w",
+            row=1, column=1, columnspan=4, sticky="w",
             padx=(0, PAD_MD), pady=(0, PAD_MD),
         )
         for label, variable in (
@@ -931,10 +936,11 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
                 font=FONT_SMALL, width=100,
             ).pack(side="left", padx=(0, PAD_LG))
 
+        parent = self._settings_pages["Subtitle tools"]
         ctk.CTkLabel(
             parent, text="Audio track", font=FONT_SMALL,
             text_color=color("muted"),
-        ).grid(row=7, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_XS))
+        ).grid(row=0, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_XS))
         self._audio_track_menu = ctk.CTkOptionMenu(
             parent,
             variable=self._audio_track_var,
@@ -942,7 +948,7 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             width=260,
         )
         self._audio_track_menu.grid(
-            row=7, column=1, columnspan=2, sticky="w",
+            row=0, column=1, columnspan=2, sticky="w",
             padx=(0, PAD_MD), pady=(0, PAD_XS),
         )
         self._media_info_label = ctk.CTkLabel(
@@ -955,14 +961,14 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             wraplength=760,
         )
         self._media_info_label.grid(
-            row=8, column=0, columnspan=5, sticky="ew",
+            row=1, column=0, columnspan=5, sticky="ew",
             padx=PAD_MD, pady=(0, PAD_XS),
         )
 
         ctk.CTkLabel(
             parent, text="Embedded subtitle", font=FONT_SMALL,
             text_color=color("muted"),
-        ).grid(row=9, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_MD))
+        ).grid(row=2, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_MD))
         self._subtitle_track_menu = ctk.CTkOptionMenu(
             parent,
             variable=self._subtitle_track_var,
@@ -971,7 +977,7 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             command=self._on_subtitle_track_selected,
         )
         self._subtitle_track_menu.grid(
-            row=9, column=1, columnspan=2, sticky="w",
+            row=2, column=1, columnspan=2, sticky="w",
             padx=(0, PAD_SM), pady=(0, PAD_MD),
         )
         self._extract_subtitle_button = ctk.CTkButton(
@@ -979,7 +985,7 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             command=self._extract_selected_subtitle,
         )
         self._extract_subtitle_button.grid(
-            row=9, column=3, sticky="w", padx=(0, PAD_MD), pady=(0, PAD_MD)
+            row=2, column=3, sticky="w", padx=(0, PAD_MD), pady=(0, PAD_MD)
         )
 
         ctk.CTkLabel(
@@ -987,7 +993,7 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             text="PGS OCR language (e.g. eng, jpn, fas)",
             font=FONT_SMALL,
             text_color=color("muted"),
-        ).grid(row=10, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_MD))
+        ).grid(row=3, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_MD))
         self._ocr_language_entry = ctk.CTkEntry(
             parent,
             textvariable=self._ocr_language_var,
@@ -995,13 +1001,13 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             width=190,
         )
         self._ocr_language_entry.grid(
-            row=10, column=1, columnspan=2, sticky="w",
+            row=3, column=1, columnspan=2, sticky="w",
             padx=(0, PAD_SM), pady=(0, PAD_MD),
         )
 
         subtitle_tools = ctk.CTkFrame(parent, fg_color="transparent")
         subtitle_tools.grid(
-            row=11, column=0, columnspan=5, sticky="ew",
+            row=4, column=0, columnspan=5, sticky="ew",
             padx=PAD_MD, pady=(0, PAD_MD),
         )
         ctk.CTkButton(
