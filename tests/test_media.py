@@ -45,7 +45,7 @@ def test_probe_media_returns_video_and_audio_stream_metadata(tmp_path, monkeypat
     assert result["duration"] == 125.5
     assert result["format_name"] == "matroska,webm"
     assert result["video_streams"][0]["width"] == 1920
-    assert result["video_streams"][0]["frame_rate"] == pytest.approx(23.976)
+    assert result["video_streams"][0]["frame_rate"] == pytest.approx(24000 / 1001)
     assert [track["index"] for track in result["audio_streams"]] == [1, 2]
     assert result["audio_streams"][0]["language"] == "zh"
     assert result["audio_streams"][1]["title"] == "English"
