@@ -27,6 +27,7 @@ from core.pipeline import TranscriptionPipeline
 from engines.cloudflare import CloudflareEngine
 from engines.offline import OfflineEngine
 from subtitle.srt import save_srt
+from subtitle.vtt import save_vtt
 from utils.audio import extract_audio, split_audio
 from utils.logger import get_logger, setup_logging
 
@@ -106,14 +107,14 @@ def _validate_segments(segments: Any) -> list[dict[str, Any]]:
     return valid_segments
 
 
-def _next_output_path(video_path: Path, engine_name: str, output_dir: Path) -> Path:
+def _next_output_path(video_path: Path, engine_name: str, output_dir: Path, extension: str = 'srt') -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     base_name = f"{video_path.stem}_{engine_name}_subtitles"
-    candidate = output_dir / f"{base_name}.srt"
+    candidate = output_dir / f"{base_name}.{extension}"
     suffix = 2
 
     while candidate.exists():
-        candidate = output_dir / f"{base_name}_{suffix}.srt"
+        candidate = output_dir / f"{base_name}_{suffix}.{extension}"
         suffix += 1
 
     return candidate
@@ -161,6 +162,7 @@ def process_video(
         output_dir: str | Path | None = None,
         progress_callback: Callable[[str, int, int], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
+        output_format: str = "srt",
 ) -> dict[str, Any]:
     """Transcribe a video and save a new SRT file.
 
@@ -198,6 +200,8 @@ def process_video(
             # A broken cancel callback must never break processing.
             pass
 
+    if output_format not in ("srt", "vtt"):
+        raise ValueError("output_format must be srt or vtt.")
     video = _validate_video_path(video_path)
     engine_name = str(engine_name).strip().lower()
     if engine_name not in SUPPORTED_ENGINES:
@@ -337,14 +341,14 @@ def process_video(
     segments = _validate_segments(raw_segments)
     destination_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     destination_dir = destination_dir.expanduser().resolve()
-    output_path = _next_output_path(video, engine_name, destination_dir)
+    output_path = _next_output_path(video, engine_name, destination_dir, output_format)
 
-    check_cancel("SRT export")
+    check_cancel("subtitle export")
     notify("exporting", total_chunks, total_chunks)
-    with tracker.measure("srt_export"):
-        save_srt(segments, output_path)
+    with tracker.measure("subtitle_export"):
+        (save_srt if output_format == "srt" else save_vtt)(segments, output_path)
         if not output_path.is_file() or output_path.stat().st_size == 0:
-            raise RuntimeError("SRT export did not create a non-empty output file.")
+            raise RuntimeError("Subtitle export did not create a non-empty output file.")
 
     tracker.timings["main_module_import"] = MODULE_IMPORT_SECONDS
     tracker.timings["total_process"] = time.perf_counter() - total_started
