@@ -17,7 +17,7 @@ A personal Windows desktop application that generates and exports subtitles from
 ## Available features
 
 - Windows desktop GUI (running `python main.py` opens the application).
-- Read-only local model inventory showing installed/not-installed status, basic file-health validation, and disk usage; inventory never downloads, repairs, or removes models.
+- Read-only local model inventory showing installed/not-installed status, basic file-health validation, disk usage, per-model hardware compatibility, an installed-model recommendation, and approximate quality/speed/download/RAM comparison figures. Estimates are advisory; inventory never downloads, repairs, removes, or changes the selected model.
 - Offline Faster-Whisper with selectable model sizes: `tiny`, `base`, `small`, `medium`, and `large-v3`. Missing models are never downloaded implicitly; use **Download model** and confirm the prompt before any model download starts.
 - Explicit Offline device selection: CPU or NVIDIA CUDA. The app does not switch devices automatically.
 - Explicit compute type selection. Unsupported device/precision combinations are reported before processing.
@@ -90,7 +90,7 @@ The desktop interface opens. Create or open a local project first; then select t
 - **CPU / int8** is the recommended starting point for the current Intel laptop.
 - **CUDA** is available only when CTranslate2 detects a compatible NVIDIA GPU and CUDA runtime.
 - The application does not silently change the selected device or compute type. An unavailable selection produces a warning and prevents the job from starting.
-- Higher-resource models may show an advisory warning. The model selection is retained and is never changed automatically.
+- Higher-resource models may show an advisory warning. **Models…** compares estimated quality, relative speed, download size and RAM, and recommends the highest-quality installed model confirmed compatible with the selected CPU/CUDA resources. Figures are estimates, not measured guarantees; the view is read-only and never changes the selected model.
 
 CUDA execution with current Faster-Whisper/CTranslate2 versions requires compatible NVIDIA libraries, including cuBLAS for CUDA 12 and cuDNN 9. See the [Faster-Whisper requirements](https://github.com/SYSTRAN/faster-whisper#requirements).
 
