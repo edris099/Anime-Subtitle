@@ -37,6 +37,7 @@ from subtitle.vtt import save_vtt
 from subtitle.quality import analyze_subtitles
 from utils.audio import extract_audio, split_audio
 from utils.model_manager import find_cached_model
+from utils.hardware import validate_device_selection
 from utils.logger import get_logger, setup_logging
 
 MODULE_IMPORT_SECONDS = time.perf_counter() - _MODULE_IMPORT_STARTED
@@ -546,6 +547,13 @@ def process_video(
                         "Cloudflare became unavailable after its retry limit. No "
                         f"compatible local '{model_size}' model is installed; install "
                         "a model with explicit consent or restart using Offline."
+                    ) from cloud_error
+                try:
+                    validate_device_selection(device, compute_type)
+                except RuntimeError as device_error:
+                    raise RuntimeError(
+                        "Cloudflare became unavailable, but the selected offline "
+                        f"device/compute mode is not available: {device_error}"
                     ) from cloud_error
 
                 fallback_reason = str(cloud_error)
