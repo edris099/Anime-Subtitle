@@ -72,7 +72,7 @@ from utils.logger import get_logger, get_recent_logs, setup_logging
 from utils.media import extract_subtitle_track, probe_media
 from subtitle.alignment import offset_segments
 from subtitle.importers import load_subtitle
-from subtitle.editor import apply_segment_text_edits, apply_segment_texts
+from subtitle.editor import apply_segment_text_edits, apply_translation_text
 from subtitle.srt import save_srt
 from subtitle.vtt import save_vtt
 from utils.security import (
@@ -369,6 +369,7 @@ class SubtitleEditorDialog(ctk.CTkToplevel):
 
     def set_source_segments(self, segments: list[dict[str, Any]]) -> None:
         self._source_segments = [dict(item) for item in segments]
+        self._load_index(self._index)
 
     def _on_list_select(self, _event=None) -> None:
         selection = self._cue_list.curselection()
@@ -1411,20 +1412,8 @@ class MainWindow(ctk.CTk):
 
         # Each physical line maps to one cue; do not silently discard blank
         # lines because that would shift every later translation by one cue.
-        texts = payload.replace("\\r\\n", "\\n").replace("\\r", "\\n").split("\\n")
-        if texts and texts[-1] == "":
-            texts.pop()
-        if len(texts) != len(self._last_result["segments"]):
-            messagebox.showerror(
-                "Cue count mismatch",
-                f"The subtitle has {len(self._last_result['segments'])} cues, "
-                f"but the TXT file has {len(texts)} lines. "
-                "Provide exactly one non-empty line per cue.",
-                parent=self,
-            )
-            return
         try:
-            translated = apply_segment_texts(self._last_result["segments"], texts)
+            translated = apply_translation_text(self._last_result["segments"], payload)
         except (TypeError, ValueError) as exc:
             messagebox.showerror("Translation import failed", str(exc), parent=self)
             return
