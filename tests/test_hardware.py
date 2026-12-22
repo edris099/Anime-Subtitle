@@ -58,3 +58,59 @@ def test_supported_selection_is_returned_unchanged(monkeypatch):
 
     assert selected.device == "cpu"
     assert selected.compute_types == ("int8",)
+
+def test_model_profiles_expose_estimated_comparison_values():
+    from utils.hardware import get_model_profile
+
+    profile = get_model_profile("small")
+
+    assert profile["download_mb"] > 0
+    assert profile["ram_gb"] > 0
+    assert profile["vram_gb"] > 0
+    assert profile["quality"] == "Medium"
+    assert profile["estimates"] is True
+
+
+def test_model_compatibility_rejects_insufficient_cpu_ram():
+    from utils.hardware import assess_model_compatibility
+
+    result = assess_model_compatibility(
+        "large-v3", "cpu", ram_gb=8, device_available=True
+    )
+
+    assert result["status"] == "incompatible"
+    assert "12 GB" in result["reason"]
+
+
+def test_cuda_model_compatibility_is_unknown_when_vram_cannot_be_read():
+    from utils.hardware import assess_model_compatibility
+
+    result = assess_model_compatibility(
+        "small", "cuda", ram_gb=16, vram_gb=None, device_available=True
+    )
+
+    assert result["status"] == "unknown"
+    assert "manually" in result["reason"]
+
+
+def test_recommend_installed_model_selects_best_compatible_only(monkeypatch):
+    from utils.hardware import recommend_installed_model
+
+    monkeypatch.setattr(
+        "utils.hardware.validate_device_selection",
+        lambda _device, _compute: None,
+    )
+    inventory = [
+        {"model_size": "tiny", "installed": True, "healthy": True},
+        {"model_size": "small", "installed": True, "healthy": True},
+        {"model_size": "medium", "installed": True, "healthy": True},
+        {"model_size": "large-v3", "installed": False, "healthy": False},
+    ]
+
+    recommendation, assessments = recommend_installed_model(
+        inventory, "cpu", "int8", ram_gb=8
+    )
+
+    assert recommendation == "medium"
+    assert assessments["medium"]["status"] == "compatible"
+    assert "large-v3" not in assessments
