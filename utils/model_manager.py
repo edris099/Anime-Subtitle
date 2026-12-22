@@ -6,7 +6,10 @@ import json
 from pathlib import Path
 
 
-SUPPORTED_MODEL_SIZES = (\"tiny\", \"base\", \"small\", \"medium\", \"large-v3\")\n\n\nclass ModelNotInstalledError(RuntimeError):
+SUPPORTED_MODEL_SIZES = ("tiny", "base", "small", "medium", "large-v3")
+
+
+class ModelNotInstalledError(RuntimeError):
     """Raised when a requested model is not already present in the local cache."""
 
 
