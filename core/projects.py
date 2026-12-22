@@ -26,6 +26,7 @@ PROJECT_DIRECTORIES = (
     "exports",
     "reports",
     "temp",
+    "checkpoints",
     "backups/subtitles",
     "backups/snapshots",
 )
@@ -346,3 +347,104 @@ def create_project_backup(project_path: str | Path) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     destination = backup_dir / f"{_safe_slug(project['name'])}_{stamp}.zip"
     return export_project_zip(project["project_path"], destination, include_media=False)
+
+
+
+def build_resume_fingerprint(
+    media_path: str | Path,
+    settings: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Bind a resume checkpoint to the exact source file and ASR settings."""
+    source = Path(media_path).expanduser().resolve()
+    if not source.is_file():
+        raise FileNotFoundError(f"Media file not found: {source}")
+    stat = source.stat()
+    return {
+        "media_path": str(source),
+        "media_size": stat.st_size,
+        "media_mtime_ns": stat.st_mtime_ns,
+        "settings": dict(settings),
+    }
+
+
+def resume_checkpoint_matches(
+    checkpoint: Mapping[str, Any] | None,
+    fingerprint: Mapping[str, Any],
+) -> bool:
+    """Return whether a stored checkpoint belongs to this file/settings pair."""
+    if not isinstance(checkpoint, Mapping):
+        return False
+    stored = checkpoint.get("fingerprint")
+    return isinstance(stored, Mapping) and dict(stored) == dict(fingerprint)
+
+
+def save_resume_checkpoint(
+    project_path: str | Path,
+    checkpoint: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Atomically persist chunk results separately from the project manifest."""
+    project = open_project(project_path)
+    project_dir = Path(project["project_path"])
+    checkpoint_file = project_dir / "checkpoints" / "resume.json"
+
+    if checkpoint is None:
+        checkpoint_file.unlink(missing_ok=True)
+        return update_project(project_dir, checkpoint=None)
+
+    if not isinstance(checkpoint, Mapping):
+        raise TypeError("Resume checkpoint must be a mapping or None.")
+    records = checkpoint.get("completed_chunks")
+    fingerprint = checkpoint.get("fingerprint")
+    total_chunks = checkpoint.get("total_chunks")
+    if not isinstance(records, list):
+        raise ValueError("Resume checkpoint must contain a completed_chunks list.")
+    if not isinstance(fingerprint, Mapping):
+        raise ValueError("Resume checkpoint must contain a fingerprint object.")
+    if isinstance(total_chunks, bool) or not isinstance(total_chunks, int) or total_chunks < 1:
+        raise ValueError("Resume checkpoint must contain a valid total_chunks value.")
+
+    normalized = {
+        "version": 1,
+        "fingerprint": dict(fingerprint),
+        "total_chunks": total_chunks,
+        "completed_chunks": records,
+        "updated_at": _now(),
+    }
+    checkpoint_file.parent.mkdir(parents=True, exist_ok=True)
+    _write_manifest(checkpoint_file, normalized)
+
+    metadata = {
+        "available": True,
+        "file": "checkpoints/resume.json",
+        "version": 1,
+        "completed_chunk_count": len(records),
+        "total_chunks": total_chunks,
+        "fingerprint": dict(fingerprint),
+        "updated_at": normalized["updated_at"],
+    }
+    return update_project(project_dir, checkpoint=metadata)
+
+
+def load_resume_checkpoint(project_path: str | Path) -> dict[str, Any] | None:
+    """Load chunk records referenced by the project's compact manifest metadata."""
+    project = open_project(project_path)
+    metadata = project.get("checkpoint")
+    if not isinstance(metadata, Mapping) or not metadata.get("available"):
+        return None
+
+    relative = metadata.get("file")
+    if relative != "checkpoints/resume.json":
+        raise ValueError("Project resume checkpoint path is invalid.")
+    checkpoint_file = Path(project["project_path"]) / relative
+    try:
+        payload = json.loads(checkpoint_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Could not read resume checkpoint: {exc}") from exc
+    if not isinstance(payload, dict) or payload.get("version") != 1:
+        raise ValueError("Resume checkpoint is corrupt or uses an unsupported version.")
+    if payload.get("fingerprint") != metadata.get("fingerprint"):
+        raise ValueError("Resume checkpoint fingerprint does not match project metadata.")
+    records = payload.get("completed_chunks")
+    if not isinstance(records, list):
+        raise ValueError("Resume checkpoint does not contain valid chunk records.")
+    return payload
