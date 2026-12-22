@@ -10,9 +10,11 @@ python main.py
 
 The GUI provides:
 
+Video and audio files use the same chunked transcription pipeline. Audio-only files are converted to the internal WAV format by FFmpeg before chunking; the source file is not modified.
+
 | Control | Description |
 |---|---|
-| Video | Select the source video. |
+| Media file | Select a video or an MP3, WAV, or FLAC audio file. |
 | Engine | Choose Offline (Faster-Whisper) or Cloudflare. |
 | Language | Automatic detection, Chinese, Japanese, English, or Persian for Offline. |
 | Model | Select `tiny`, `base`, `small`, `medium`, or `large-v3`. |
@@ -74,7 +76,7 @@ Both values remain directly editable in the GUI.
 
 ## Output files
 
-The primary video workflow exports an SRT file under `outputs/` by default, or under the directory selected in the GUI. The subtitle package also contains standalone WebVTT formatting and export helpers; the video workflow currently exports SRT.
+The transcription workflow accepts video files and MP3, WAV, or FLAC audio files. Choose SRT, WebVTT, TXT, or a combination in the GUI. SRT and WebVTT include timing; TXT contains only transcript text.
 
 ## Review before relying on results
 
