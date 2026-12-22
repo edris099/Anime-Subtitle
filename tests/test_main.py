@@ -258,7 +258,7 @@ def test_process_video_passes_selected_audio_stream_to_extractor(tmp_path, monke
     chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 1.0}]
     selected = {}
 
-    def fake_extract(path, should_cancel=None, audio_stream_index=None):
+    def fake_extract(path, output_path=None, should_cancel=None, audio_stream_index=None):
         selected["path"] = Path(path)
         selected["stream_index"] = audio_stream_index
         return extracted_wav
