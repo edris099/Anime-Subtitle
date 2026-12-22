@@ -145,6 +145,7 @@ class TranscriptionWorker:
                 resume_checkpoint=cfg.resume_checkpoint,
                 checkpoint_callback=checkpoint_callback,
                 review_callback=self._review_before_export,
+                project_path=cfg.project_path,
             )
 
             if self._cancel_event.is_set():
