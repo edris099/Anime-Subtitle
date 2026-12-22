@@ -174,11 +174,11 @@ def test_load_srt_supports_bom_crlf_cue_ids_and_multiline_text(tmp_path):
     from subtitle.importers import load_srt
 
     path = tmp_path / "captions.srt"
-    path.write_text(
+    payload = (
         "\ufeff1\r\n00:00:01,250 --> 00:00:02,500\r\n第一行\r\n第二行\r\n\r\n"
-        "2\r\n00:00:03,000 --> 00:00:04,000\r\nسلام\r\n",
-        encoding="utf-8",
+        "2\r\n00:00:03,000 --> 00:00:04,000\r\nسلام\r\n"
     )
+    path.write_bytes(payload.encode("utf-8"))
 
     result = load_srt(path)
     assert result == [
@@ -191,12 +191,12 @@ def test_load_vtt_supports_short_timestamps_and_cue_settings(tmp_path):
     from subtitle.importers import load_vtt
 
     path = tmp_path / "captions.vtt"
-    path.write_text(
+    payload = (
         "WEBVTT\n\n"
         "intro\n00:01.500 --> 00:03.000 align:start position:10%\nHello\n\n"
-        "00:00:05.000 --> 00:00:06.250\n你好\n",
-        encoding="utf-8",
+        "00:00:05.000 --> 00:00:06.250\n你好\n"
     )
+    path.write_bytes(payload.encode("utf-8"))
 
     result = load_vtt(path)
     assert result == [
