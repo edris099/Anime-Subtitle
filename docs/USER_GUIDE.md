@@ -19,7 +19,7 @@ The GUI provides:
 | Processing device | Select CPU or CUDA for Offline. |
 | Compute type | Select the numeric precision/quantization mode used by CTranslate2. |
 | Chunk / Overlap | Set chunk duration and shared audio at adjacent chunk boundaries. |
-| Output | Choose the destination folder for SRT files. |
+| Output | Choose the destination folder and SRT or WebVTT export format. |
 | Start / Cancel | Start the job or request cancellation. |
 | Credentials | Configure Cloudflare credentials. |
 | Log | Show application log output. |
@@ -74,7 +74,7 @@ Both values remain directly editable in the GUI.
 
 ## Output files
 
-The primary video workflow exports an SRT file under `outputs/` by default, or under the directory selected in the GUI. The subtitle package also contains standalone WebVTT formatting and export helpers; the video workflow currently exports SRT.
+The video workflow exports SRT or WebVTT under `outputs/` by default, or under the directory selected in the GUI. Extracted audio and completed chunks are preserved, including on cancellation or failure. Review temporary files before manually deleting them.
 
 ## Review before relying on results
 
