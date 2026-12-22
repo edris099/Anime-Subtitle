@@ -46,7 +46,7 @@ python main.py
 
 The graphical interface opens automatically. Choose a video, select Offline or Cloudflare, configure the settings, and press **Start**.
 
-The default output folder is `outputs/`. Existing SRT files are not overwritten; a new filename is selected.
+The default output folder is `outputs/`. Select SRT or WebVTT in the GUI. Existing subtitle files are not overwritten; a new filename is selected. Extracted audio and completed chunks are preserved for review.
 
 ## 5. Configure Cloudflare (optional)
 
