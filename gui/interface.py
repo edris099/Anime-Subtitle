@@ -29,6 +29,10 @@ import customtkinter as ctk
 
 from core.projects import (
     backup_subtitle_file,
+    build_resume_fingerprint,
+    load_resume_checkpoint,
+    resume_checkpoint_matches,
+    save_resume_checkpoint,
     create_project,
     default_projects_root,
     export_project_zip,
@@ -884,7 +888,7 @@ class MainWindow(ctk.CTk):
             changes["status"] = status
         if checkpoint is not None:
             changes["checkpoint"] = checkpoint
-        elif status in {"completed", "error", "cancelled"}:
+        elif status == "completed":
             changes["checkpoint"] = None
 
         if result is not None:
@@ -985,13 +989,7 @@ class MainWindow(ctk.CTk):
             return
 
         if self._current_project:
-            self._save_project_state(
-                status="closed",
-                checkpoint={
-                    "recoverable": False,
-                    "note": "The project was switched to another local project.",
-                },
-            )
+            self._save_project_state(status="closed")
         self._activate_project(project)
         self._save_project_state(status="created", history_event="created")
         messagebox.showinfo(
@@ -1014,13 +1012,7 @@ class MainWindow(ctk.CTk):
             messagebox.showerror("Could not open project", str(exc), parent=self)
             return
         if self._current_project:
-            self._save_project_state(
-                status="closed",
-                checkpoint={
-                    "recoverable": False,
-                    "note": "The project was switched to another local project.",
-                },
-            )
+            self._save_project_state(status="closed")
         self._activate_project(project)
 
     def _open_project_dialog(self) -> None:
@@ -1656,6 +1648,7 @@ class MainWindow(ctk.CTk):
             output_dir=self._output_dir_var.get().strip() or None,
             export_formats=export_formats,
             audio_stream_index=audio_stream_index,
+            project_path=self._current_project["project_path"],
         )
 
     def _on_start(self) -> None:
@@ -1666,11 +1659,91 @@ class MainWindow(ctk.CTk):
         if config is None:
             return
 
+        project_path = config.project_path
+        try:
+            saved_checkpoint = load_resume_checkpoint(project_path)
+        except Exception as exc:
+            discard = messagebox.askyesno(
+                "Invalid resume checkpoint",
+                f"The saved checkpoint could not be read:\\n{exc}\\n\\n"
+                "Discard it and start from the beginning?",
+                parent=self,
+            )
+            if not discard:
+                return
+            save_resume_checkpoint(project_path, None)
+            saved_checkpoint = None
+
+        if saved_checkpoint is not None:
+            fingerprint_settings = {
+                "engine": config.engine_name,
+                "model_size": config.model_size if config.engine_name == "offline" else None,
+                "device": config.device if config.engine_name == "offline" else None,
+                "compute_type": config.compute_type if config.engine_name == "offline" else None,
+                "language": config.language if config.engine_name == "offline" else None,
+                "chunk_length": config.chunk_length,
+                "overlap": config.overlap,
+                "audio_stream_index": config.audio_stream_index,
+            }
+            try:
+                fingerprint = build_resume_fingerprint(
+                    config.video_path, fingerprint_settings
+                )
+                matches = resume_checkpoint_matches(saved_checkpoint, fingerprint)
+                completed = saved_checkpoint.get("completed_chunks")
+                if not isinstance(completed, list):
+                    raise ValueError("The checkpoint's chunk list is invalid.")
+            except Exception as exc:
+                discard = messagebox.askyesno(
+                    "Resume checkpoint unavailable",
+                    f"The saved checkpoint is not usable:\\n{exc}\\n\\n"
+                    "Discard it and start from the beginning?",
+                    parent=self,
+                )
+                if not discard:
+                    return
+                save_resume_checkpoint(project_path, None)
+                saved_checkpoint = None
+            else:
+                if not matches:
+                    discard = messagebox.askyesno(
+                        "Settings changed",
+                        "The media file or transcription settings differ from the "
+                        "saved checkpoint. It cannot be resumed safely. "
+                        "Discard it and start from the beginning?",
+                        parent=self,
+                    )
+                    if not discard:
+                        return
+                    save_resume_checkpoint(project_path, None)
+                    saved_checkpoint = None
+                elif completed:
+                    resume = messagebox.askyesno(
+                        "Resume transcription?",
+                        f"Found {len(completed)} completed chunk(s). "
+                        "Resume from the remaining chunks?",
+                        parent=self,
+                    )
+                    if resume:
+                        config.resume_checkpoint = saved_checkpoint
+                    else:
+                        save_resume_checkpoint(project_path, None)
+                        saved_checkpoint = None
+                else:
+                    save_resume_checkpoint(project_path, None)
+                    saved_checkpoint = None
+
         self._save_project_state(status="processing")
         self._set_running(True)
         self._progress_bar.set(0)
         self._progress_stage_var.set("")
-        self._status_var.set("Starting…")
+        if config.resume_checkpoint is not None:
+            completed_count = len(config.resume_checkpoint.get("completed_chunks", []))
+            self._status_var.set(
+                f"Resuming from {completed_count} completed chunk(s)…"
+            )
+        else:
+            self._status_var.set("Starting…")
 
         self._worker = TranscriptionWorker(config)
         self._worker.start()
@@ -1723,13 +1796,27 @@ class MainWindow(ctk.CTk):
     def _handle_done(self, event) -> None:
         self._set_running(False)
         self._progress_bar.set(1.0)
-        self._status_var.set("Finished.")
         self._last_result = event.result
-        self._save_project_state(
-            status="completed",
-            result=event.result,
-            history_event="transcription completed",
-        )
+        partial = event.result.get("resume_checkpoint") is not None
+        if partial:
+            completed = event.result.get("completed_chunk_count", 0)
+            total = event.result.get("total_chunks", 0)
+            self._status_var.set(
+                f"Partial result: {completed}/{total} chunks saved. "
+                "Press Start to resume the remaining chunks."
+            )
+            self._save_project_state(
+                status="partial",
+                result=event.result,
+                history_event="transcription partially completed",
+            )
+        else:
+            self._status_var.set("Finished.")
+            self._save_project_state(
+                status="completed",
+                result=event.result,
+                history_event="transcription completed",
+            )
         self._render_results(event.result)
 
     def _handle_error(self, event) -> None:
@@ -1748,10 +1835,6 @@ class MainWindow(ctk.CTk):
         self._save_project_state(
             status="cancelled",
             history_event="transcription cancelled",
-            checkpoint={
-                "recoverable": False,
-                "note": "The last run was cancelled. Restart it from the beginning.",
-            },
         )
         self._status_var.set("Cancelled.")
         messagebox.showinfo("Cancelled", event.message or "Operation cancelled.")
@@ -1845,13 +1928,7 @@ class MainWindow(ctk.CTk):
 
     def _finalize_close(self) -> None:
         if self._current_project:
-            self._save_project_state(
-                status="closed",
-                checkpoint={
-                    "recoverable": False,
-                    "note": "Project metadata and settings were saved on application close.",
-                },
-            )
+            self._save_project_state(status="closed")
         if self._poll_job is not None:
             try:
                 self.after_cancel(self._poll_job)
