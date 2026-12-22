@@ -223,11 +223,13 @@ def process_video(
     effective_language = _resolve_language(engine_name, language)
 
     logger.info(
-        "process_video started: video=%s engine=%s model=%s language=%s "
-        "chunk=%.1fs overlap=%.1fs",
+        "process_video started: video=%s engine=%s model=%s device=%s "
+        "compute_type=%s language=%s chunk=%.1fs overlap=%.1fs",
         video.name,
         engine_name,
         model_size,
+        device if engine_name == "offline" else "cloud",
+        compute_type if engine_name == "offline" else "n/a",
         effective_language or "auto",
         chunk_length,
         overlap,
