@@ -45,7 +45,6 @@ def test_process_video_runs_pipeline_and_exports_srt(tmp_path, monkeypatch):
     audio = tmp_path / "episode.wav"
     audio.write_bytes(b"audio")
     chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
-    cleaned = []
     progress = []
     fake_engine = FakeOfflineEngine()
 
