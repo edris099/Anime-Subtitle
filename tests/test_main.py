@@ -168,3 +168,27 @@ def test_process_video_rejects_empty_export_selection(tmp_path):
 
     with pytest.raises(ValueError, match="at least one"):
         main.process_video(video_path=video, export_formats=())
+
+
+
+def test_process_video_accepts_standalone_flac_audio_input(tmp_path, monkeypatch):
+    audio_input = tmp_path / "voice_track.flac"
+    audio_input.write_bytes(b"audio")
+    extracted_wav = tmp_path / "extracted.wav"
+    extracted_wav.write_bytes(b"wav")
+    chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 1.0}]
+
+    monkeypatch.setattr(main, "extract_audio", lambda *_args, **_kwargs: extracted_wav)
+    monkeypatch.setattr(main, "split_audio", lambda *_args, **_kwargs: chunks)
+    monkeypatch.setattr(main, "cleanup_chunks", lambda _chunks: None)
+    monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: FakeOfflineEngine())
+
+    result = main.process_video(
+        video_path=audio_input,
+        engine_name="offline",
+        model_size="tiny",
+        output_dir=tmp_path / "exports",
+    )
+
+    assert Path(result["output_path"]).name.startswith("voice_track_")
+    assert Path(result["output_path"]).is_file()
