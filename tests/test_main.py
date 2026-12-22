@@ -432,3 +432,83 @@ def test_project_transcription_stores_audio_and_chunks_in_project_folders(tmp_pa
 
     assert captured["audio_path"].parent == project_root / "audio"
     assert captured["chunk_dir"] == project_root / "chunks"
+
+
+
+def test_process_video_falls_back_to_installed_offline_model(tmp_path, monkeypatch):
+    from engines.cloudflare import CloudflareTransientError
+
+    video = tmp_path / "episode.mkv"
+    video.write_bytes(b"video")
+    audio = tmp_path / "episode.wav"
+    audio.write_bytes(b"audio")
+    chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
+    fake_engine = FakeOfflineEngine()
+
+    class FailingCloudflareEngine:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def transcribe_chunks(self, *_args, **_kwargs):
+            raise CloudflareTransientError("network unavailable")
+
+    monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
+    monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
+    monkeypatch.setattr(main, "CloudflareEngine", FailingCloudflareEngine)
+    monkeypatch.setattr(main, "find_cached_model", lambda _model: tmp_path / "cached-model")
+    monkeypatch.setattr(main, "OfflineEngine", lambda **_kwargs: fake_engine)
+
+    result = main.process_video(
+        video_path=video,
+        engine_name="cloudflare",
+        model_size="small",
+        output_dir=tmp_path / "exports",
+    )
+
+    assert result["engine"] == "offline"
+    assert result["engine_fallback"] is True
+    assert result["fallback_reason"] == "network unavailable"
+    assert result["segments"][0]["text"] == "Test subtitle"
+    assert fake_engine.unloaded is True
+
+
+def test_process_video_does_not_fallback_without_cached_model(tmp_path, monkeypatch):
+    from engines.cloudflare import CloudflareTransientError
+
+    video = tmp_path / "episode.mkv"
+    video.write_bytes(b"video")
+    audio = tmp_path / "episode.wav"
+    audio.write_bytes(b"audio")
+    chunks = [{"path": tmp_path / "chunk.wav", "start": 0.0, "end": 2.0}]
+
+    class FailingCloudflareEngine:
+        def __init__(self, **_kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def transcribe_chunks(self, *_args, **_kwargs):
+            raise CloudflareTransientError("network unavailable")
+
+    monkeypatch.setattr(main, "extract_audio", lambda *a, **k: audio)
+    monkeypatch.setattr(main, "split_audio", lambda *a, **k: chunks)
+    monkeypatch.setattr(main, "CloudflareEngine", FailingCloudflareEngine)
+    monkeypatch.setattr(main, "find_cached_model", lambda _model: None)
+
+    with pytest.raises(RuntimeError, match="No compatible local"):
+        main.process_video(
+            video_path=video,
+            engine_name="cloudflare",
+            model_size="small",
+            output_dir=tmp_path / "exports",
+        )
