@@ -114,3 +114,25 @@ def test_recommend_installed_model_selects_best_compatible_only(monkeypatch):
     assert recommendation == "medium"
     assert assessments["medium"]["status"] == "compatible"
     assert "large-v3" not in assessments
+
+
+def test_disk_space_warning_is_empty_when_reserve_is_available():
+    from utils.hardware import get_disk_space_warning
+
+    assert get_disk_space_warning("unused", 100, free_bytes=2 * 1024**3) == ""
+
+
+def test_disk_space_warning_reports_low_free_space():
+    from utils.hardware import get_disk_space_warning
+
+    warning = get_disk_space_warning("unused", 1024**3, free_bytes=512 * 1024**2)
+
+    assert "not have enough free space" in warning
+    assert "conservative estimate" in warning
+
+
+def test_disk_space_warning_rejects_negative_media_size():
+    from utils.hardware import get_disk_space_warning
+
+    with pytest.raises(ValueError, match="non-negative"):
+        get_disk_space_warning("unused", -1, free_bytes=1024**3)
