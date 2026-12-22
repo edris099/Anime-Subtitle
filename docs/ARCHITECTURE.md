@@ -16,7 +16,7 @@ flowchart TD
     G --> I[Timed segment conversion]
     H --> J[Overlap reconciliation]
     I --> J
-    J --> K[SRT export]
+    J --> K[SRT or WebVTT export]
     K --> L[Output folder]
 ```
 
@@ -48,7 +48,7 @@ flowchart TD
 - GUI transcription runs in a worker thread.
 - Progress and result events return to the GUI thread through a queue.
 - Cancellation is checked during audio operations and between chunks.
-- Temporary chunk files are cleaned after processing or on failure.
+- Extracted audio and completed chunks are preserved after processing, cancellation, or failure.
 
 ## Testing boundaries
 
