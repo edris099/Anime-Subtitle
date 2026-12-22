@@ -179,6 +179,9 @@ class MainWindow(ctk.CTk):
         # StringVars
         self._video_var = ctk.StringVar()
         self._output_dir_var = ctk.StringVar(value=str(OUTPUT_DIR))
+        self._export_srt_var = ctk.BooleanVar(value=True)
+        self._export_vtt_var = ctk.BooleanVar(value=False)
+        self._export_txt_var = ctk.BooleanVar(value=False)
         self._engine_var = ctk.StringVar(value="offline")
         self._model_var = ctk.StringVar(value=DEFAULT_MODEL)
         self._device_var = ctk.StringVar(value="cpu")
@@ -398,6 +401,25 @@ class MainWindow(ctk.CTk):
             row=5, column=4, padx=(PAD_SM, PAD_MD), pady=(PAD_XS, PAD_MD)
         )
 
+        ctk.CTkLabel(
+            parent, text="Export formats", font=FONT_SMALL,
+            text_color=color("muted"),
+        ).grid(row=6, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_MD))
+        export_row = ctk.CTkFrame(parent, fg_color="transparent")
+        export_row.grid(
+            row=6, column=1, columnspan=4, sticky="w",
+            padx=(0, PAD_MD), pady=(0, PAD_MD),
+        )
+        for label, variable in (
+            ("SRT", self._export_srt_var),
+            ("WebVTT", self._export_vtt_var),
+            ("TXT", self._export_txt_var),
+        ):
+            ctk.CTkCheckBox(
+                export_row, text=label, variable=variable,
+                font=FONT_SMALL, width=100,
+            ).pack(side="left", padx=(0, PAD_LG))
+
     # ------------------------------------------------------------------ #
     # Settings helpers
     # ------------------------------------------------------------------ #
@@ -555,6 +577,20 @@ class MainWindow(ctk.CTk):
             ):
                 return None
 
+        export_formats = tuple(
+            fmt for fmt, enabled in (
+                ("srt", self._export_srt_var.get()),
+                ("vtt", self._export_vtt_var.get()),
+                ("txt", self._export_txt_var.get()),
+            ) if enabled
+        )
+        if not export_formats:
+            messagebox.showwarning(
+                "No export format selected",
+                "Select at least one format: SRT, WebVTT, or TXT.",
+            )
+            return None
+
         return WorkerConfig(
             video_path=video,
             engine_name=engine,
@@ -565,6 +601,7 @@ class MainWindow(ctk.CTk):
             chunk_length=chunk_length,
             overlap=overlap,
             output_dir=self._output_dir_var.get().strip() or None,
+            export_formats=export_formats,
         )
 
     def _on_start(self) -> None:
@@ -620,7 +657,7 @@ class MainWindow(ctk.CTk):
             "offline_model_loading": "Loading model…",
             "transcription": "Transcribing…",
             "validating": "Validating segments…",
-            "exporting": "Writing SRT…",
+            "exporting": "Writing selected subtitle formats…",
         }
         label = stage_map.get(event.stage, event.stage)
         self._status_var.set(label)
@@ -662,6 +699,7 @@ class MainWindow(ctk.CTk):
             return
 
         output_path = result.get("output_path", "")
+        output_paths = result.get("output_paths", {})
         engine = result.get("engine", "")
         language = result.get("language") or "—"
         probability = result.get("language_probability")
@@ -676,7 +714,11 @@ class MainWindow(ctk.CTk):
             f"Language: {language}"
             + (f" ({probability:.0%})" if isinstance(probability, (int, float)) else ""),
             f"Segments: {segment_count}",
-            f"Output: {output_path}",
+            f"Primary output: {output_path}",
+            *[
+                f"{format_name.upper()}: {path}"
+                for format_name, path in output_paths.items()
+            ],
             "",
         ]
         self._results_text.insert("end", "\n".join(header) + "\n")
