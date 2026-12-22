@@ -31,7 +31,7 @@ Video and audio files use the same chunked transcription pipeline. Audio-only fi
 | Import translation TXT | Apply a translated UTF-8 TXT file with exactly one non-empty line per cue. |
 | Engine | Choose Offline (Faster-Whisper) or Cloudflare. |
 | Language | Automatic detection, Chinese, Japanese, English, or Persian for Offline. |
-| Model | Select `tiny`, `base`, `small`, `medium`, or `large-v3`. |
+| Model | Select `tiny`, `base`, `small`, `medium`, or `large-v3`. |\n| Models… | Open the read-only local inventory to review installation status, basic file health, and disk usage. It does not repair, download, or remove anything. |
 | Processing device | Select CPU or CUDA for Offline. |
 | Compute type | Select the numeric precision/quantization mode used by CTranslate2. |
 | Chunk / Overlap | Set chunk duration and shared audio at adjacent chunk boundaries. |
