@@ -154,7 +154,7 @@ def test_process_video_exports_selected_vtt_and_raw_txt(tmp_path, monkeypatch):
     assert set(result["output_paths"]) == {"vtt", "txt"}
     vtt = Path(result["output_paths"]["vtt"]).read_text(encoding="utf-8")
     assert vtt.startswith("WEBVTT")
-    assert vtt.index("第一 جمله") if False else True
+    assert vtt.index("第一句") < vtt.index("第二句")
     txt = Path(result["output_paths"]["txt"]).read_text(encoding="utf-8")
     assert txt == " 第二句 \n 第一句 \n"
     assert "-->" not in txt
