@@ -22,6 +22,7 @@ A personal Windows desktop application that generates and exports subtitles from
 - Explicit Offline device selection: CPU or NVIDIA CUDA. The app does not switch devices automatically.
 - Explicit compute type selection. Unsupported device/precision combinations are reported before processing.
 - Offline language selection: automatic detection, Chinese, Japanese, English, or Persian.
+- A **Test Cloudflare** action checks endpoint reachability and credentials before processing using an empty request body; no user audio is uploaded by the test.
 - Online Cloudflare Workers AI Whisper with configurable retry count (default: five retries) and connection/read timeouts. After exhausted transient failures or connection loss, processing continues with the selected compatible local model when installed; the app never downloads a model or switches back online automatically.
 - FFmpeg audio extraction and configurable overlapping chunks.
 - Direct audio-file input for MP3, WAV, and FLAC, alongside common video containers.
