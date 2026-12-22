@@ -51,6 +51,7 @@ from config import (
     SUPPORTED_LANGUAGES,
     validate_config,
 )
+from gui.subtitle_session import build_subtitle_session
 from gui.styles import (
     FONT_BODY,
     FONT_BUTTON,
@@ -1459,6 +1460,27 @@ class MainWindow(ctk.CTk):
             f"Subtitle track saved to:\\n{output_path}",
         )
 
+    def _load_subtitle_into_results(
+        self,
+        subtitle_path: str | Path,
+        *,
+        engine: str,
+        source_type: str,
+        language: str | None,
+    ) -> int:
+        """Load a timed subtitle into the shared results/editor session."""
+        result = build_subtitle_session(
+            subtitle_path,
+            engine=engine,
+            source_type=source_type,
+            language=language,
+        )
+        self._last_result = result
+        count = len(result["segments"])
+        self._status_var.set(f"Loaded {count} subtitle cues from {Path(subtitle_path).name}.")
+        self._render_results(result)
+        return count
+
     def _import_external_subtitle(self) -> None:
         """Load an external SRT or WebVTT file into the subtitle results view."""
         selected = filedialog.askopenfilename(
@@ -1474,24 +1496,14 @@ class MainWindow(ctk.CTk):
             return
 
         try:
-            segments = load_subtitle(selected)
+            self._load_subtitle_into_results(
+                selected,
+                engine="external subtitle",
+                source_type="external",
+                language=None,
+            )
         except Exception as exc:
             messagebox.showerror("Subtitle import failed", str(exc))
-            return
-
-        self._last_result = {
-            "engine": "external subtitle",
-            "language": None,
-            "segments": segments,
-            "raw_segments": [dict(item) for item in segments],
-            "output_path": selected,
-            "output_paths": {},
-            "source_path": selected,
-            "source_type": "external",
-            "source_segments": [dict(item) for item in segments],
-        }
-        self._status_var.set(f"Imported {len(segments)} subtitle cues.")
-        self._render_results(self._last_result)
 
     def _open_cue_editor(self) -> None:
         if not self._last_result or not self._last_result.get("segments"):
@@ -1986,10 +1998,29 @@ class MainWindow(ctk.CTk):
             return
         if event.kind == "done":
             output_path = event.result.get("output_path") if event.result else ""
-            self._status_var.set("PGS OCR finished.")
+            language = (
+                self._subtitle_worker.config.ocr_language
+                if self._subtitle_worker is not None else None
+            )
+            try:
+                cue_count = self._load_subtitle_into_results(
+                    output_path,
+                    engine="PGS OCR (RapidOCR)",
+                    source_type="embedded_pgs_ocr",
+                    language=language,
+                )
+            except Exception as exc:
+                self._status_var.set("PGS OCR finished, but the SRT could not be loaded.")
+                messagebox.showerror(
+                    "PGS subtitle import failed",
+                    f"The OCR file was created but could not be loaded into the editor.\\n{exc}",
+                )
+                return
             messagebox.showinfo(
                 "PGS subtitle converted",
-                f"OCR subtitle saved to:\\n{output_path}",
+                f"{cue_count} cue(s) loaded into the Results panel.\\n"
+                "Use Edit / translate cues to review and correct the OCR text.\\n\\n"
+                f"Saved file: {output_path}",
             )
         elif event.kind == "error":
             self._status_var.set("PGS OCR failed.")
