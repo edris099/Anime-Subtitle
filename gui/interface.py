@@ -58,6 +58,7 @@ from utils.hardware import (
     validate_device_selection,
 )
 from utils.logger import get_logger, get_recent_logs, setup_logging
+from utils.media import probe_media
 from utils.security import (
     delete_credentials,
     get_credential_source,
@@ -182,6 +183,10 @@ class MainWindow(ctk.CTk):
         self._export_srt_var = ctk.BooleanVar(value=True)
         self._export_vtt_var = ctk.BooleanVar(value=False)
         self._export_txt_var = ctk.BooleanVar(value=False)
+        self._audio_track_var = ctk.StringVar(value="Automatic (first audio track)")
+        self._audio_track_choices: dict[str, int | None] = {
+            "Automatic (first audio track)": None
+        }
         self._engine_var = ctk.StringVar(value="offline")
         self._model_var = ctk.StringVar(value=DEFAULT_MODEL)
         self._device_var = ctk.StringVar(value="cpu")
@@ -420,6 +425,34 @@ class MainWindow(ctk.CTk):
                 font=FONT_SMALL, width=100,
             ).pack(side="left", padx=(0, PAD_LG))
 
+        ctk.CTkLabel(
+            parent, text="Audio track", font=FONT_SMALL,
+            text_color=color("muted"),
+        ).grid(row=7, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(0, PAD_XS))
+        self._audio_track_menu = ctk.CTkOptionMenu(
+            parent,
+            variable=self._audio_track_var,
+            values=["Automatic (first audio track)"],
+            width=260,
+        )
+        self._audio_track_menu.grid(
+            row=7, column=1, columnspan=2, sticky="w",
+            padx=(0, PAD_MD), pady=(0, PAD_XS),
+        )
+        self._media_info_label = ctk.CTkLabel(
+            parent,
+            text="Select a media file to inspect its streams.",
+            font=FONT_SMALL,
+            text_color=color("muted"),
+            anchor="w",
+            justify="left",
+            wraplength=760,
+        )
+        self._media_info_label.grid(
+            row=8, column=0, columnspan=5, sticky="ew",
+            padx=PAD_MD, pady=(0, PAD_MD),
+        )
+
     # ------------------------------------------------------------------ #
     # Settings helpers
     # ------------------------------------------------------------------ #
@@ -484,6 +517,71 @@ class MainWindow(ctk.CTk):
         )
         if path:
             self._video_var.set(path)
+            self._inspect_selected_media(path)
+
+    def _inspect_selected_media(self, media_path: str) -> None:
+        """Show FFprobe metadata and build the audio-track selector."""
+        try:
+            info = probe_media(media_path)
+        except Exception as exc:
+            self._audio_track_choices = {"Automatic (first audio track)": None}
+            self._audio_track_var.set("Automatic (first audio track)")
+            self._audio_track_menu.configure(values=["Automatic (first audio track)"])
+            self._media_info_label.configure(
+                text=f"Media inspection unavailable: {exc}",
+                text_color=color("warning"),
+            )
+            return
+
+        streams = info.get("audio_streams", [])
+        choices: dict[str, int | None] = {}
+        labels: list[str] = []
+        for position, stream in enumerate(streams, start=1):
+            stream_index = stream.get("index")
+            if not isinstance(stream_index, int):
+                continue
+            parts = [f"Track {position}", f"stream {stream_index}"]
+            if stream.get("language"):
+                parts.append(str(stream["language"]))
+            if stream.get("title"):
+                parts.append(str(stream["title"]))
+            if stream.get("codec"):
+                parts.append(str(stream["codec"]))
+            label = " · ".join(parts)
+            labels.append(label)
+            choices[label] = stream_index
+
+        if labels:
+            default_label = labels[0]
+            choices = {
+                "Automatic (first audio track)": choices[default_label],
+                **choices,
+            }
+            labels.insert(0, "Automatic (first audio track)")
+        else:
+            choices = {"No audio track detected": None}
+            labels = ["No audio track detected"]
+
+        self._audio_track_choices = choices
+        self._audio_track_menu.configure(values=labels)
+        self._audio_track_var.set(labels[0])
+
+        duration = info.get("duration")
+        duration_text = f"{duration:.1f} s" if isinstance(duration, (int, float)) else "unknown"
+        video_streams = info.get("video_streams", [])
+        video_text = "audio-only"
+        if video_streams:
+            first_video = video_streams[0]
+            width = first_video.get("width")
+            height = first_video.get("height")
+            video_text = f"{width}×{height}" if width and height else "video stream detected"
+        self._media_info_label.configure(
+            text=(
+                f"Duration: {duration_text} · Format: {info.get('format_name', 'unknown')} "
+                f"· Video: {video_text} · Audio tracks: {len(streams)}"
+            ),
+            text_color=color("muted"),
+        )
 
     def _browse_output(self) -> None:
         directory = filedialog.askdirectory(title="Select output directory")
@@ -518,7 +616,7 @@ class MainWindow(ctk.CTk):
     def _validate_inputs(self) -> WorkerConfig | None:
         video = self._video_var.get().strip()
         if not video:
-            messagebox.showwarning("Missing video", "Please select a video file.")
+            messagebox.showwarning("Missing media", "Please select a video or audio file.")
             return None
         if not Path(video).is_file():
             messagebox.showerror("Video not found", f"File does not exist:\n{video}")
@@ -593,6 +691,10 @@ class MainWindow(ctk.CTk):
             )
             return None
 
+        audio_stream_index = self._audio_track_choices.get(
+            self._audio_track_var.get()
+        )
+
         return WorkerConfig(
             video_path=video,
             engine_name=engine,
@@ -604,6 +706,7 @@ class MainWindow(ctk.CTk):
             overlap=overlap,
             output_dir=self._output_dir_var.get().strip() or None,
             export_formats=export_formats,
+            audio_stream_index=audio_stream_index,
         )
 
     def _on_start(self) -> None:
