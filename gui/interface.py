@@ -630,6 +630,9 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
         header = ctk.CTkFrame(self, fg_color="transparent")
         header.grid(row=0, column=0, sticky="ew", padx=PAD_LG, pady=(PAD_LG, PAD_SM))
         header.grid_columnconfigure(0, weight=1)
+        header.grid_columnconfigure(1, weight=1)
+        header.grid_columnconfigure(2, weight=1)
+        header.grid_columnconfigure(3, weight=1)
 
         ctk.CTkLabel(
             header, text="AnimeSubtitle", font=FONT_TITLE, text_color=color("text")
@@ -656,25 +659,25 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             header, text="Project ZIP", width=88, height=32,
             fg_color="transparent", border_width=1, text_color=color("text"),
             command=self._export_current_project,
-        ).grid(row=0, column=4, padx=(PAD_XS, 0))
+        ).grid(row=1, column=0, sticky="ew", padx=(0, PAD_XS), pady=(PAD_XS, 0))
 
         ctk.CTkButton(
             header, text="Temp files", width=88, height=32,
             fg_color="transparent", border_width=1, text_color=color("text"),
             command=self._manage_temporary_files,
-        ).grid(row=0, column=5, padx=(PAD_XS, 0))
+        ).grid(row=1, column=1, sticky="ew", padx=PAD_XS, pady=(PAD_XS, 0))
 
         ctk.CTkButton(
             header, text="Credentials", width=104, height=32,
             fg_color="transparent", border_width=1, text_color=color("text"),
             command=self._open_credentials,
-        ).grid(row=0, column=6, padx=(PAD_XS, 0))
+        ).grid(row=1, column=2, sticky="ew", padx=PAD_XS, pady=(PAD_XS, 0))
 
         ctk.CTkButton(
             header, text="Log", width=58, height=32,
             fg_color="transparent", border_width=1, text_color=color("text"),
             command=self._toggle_log,
-        ).grid(row=0, column=7, padx=(PAD_XS, 0))
+        ).grid(row=1, column=3, sticky="ew", padx=(PAD_XS, 0), pady=(PAD_XS, 0))
 
         # Settings panel
         settings = ctk.CTkFrame(self, fg_color=color("panel"), corner_radius=RADIUS_MD)
