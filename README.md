@@ -88,6 +88,14 @@ python -m pip install -r requirements.txt
 
 ### Launch the desktop app
 
+Run the project without arguments:
+
+```bash
+python main.py
+```
+
+The desktop interface opens by default. The explicit `--gui` option is also supported:
+
 ```bash
 python main.py --gui
 ```
@@ -95,6 +103,12 @@ python main.py --gui
 Choose a video, select an engine, keep language on **auto** for the first run, choose an output folder, and press **Start**.
 
 ## Command-line usage
+
+The CLI remains available. Pass a video path to run a job directly, or use `--cli` to enter the interactive terminal workflow:
+
+```bash
+python main.py --cli
+```
 
 Offline transcription:
 
@@ -124,8 +138,9 @@ python main.py "episode.mkv" --engine offline --chunk-length 30 --overlap 3 --ou
 
 | Option | Purpose | Default |
 |---|---|---|
-| `video` | Source video path | Prompted if omitted |
-| `--gui` | Launch desktop interface | Off |
+| `video` | Source video path | Prompted if `--cli` is used without a path |
+| `--gui` | Launch desktop interface | Default when no video path is provided |
+| `--cli` | Force interactive command-line workflow | Off |
 | `--engine` | `offline` or `cloudflare` | Interactive choice |
 | `--model` | `tiny`, `base`, `small`, `medium`, `large-v3` | `small` |
 | `--language` | `auto`, `zh`, `ja`, `en`, `fa` | `auto` |

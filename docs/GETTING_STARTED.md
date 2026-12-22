@@ -52,15 +52,25 @@ PyAV is constrained below version 19 for compatibility with the Faster-Whisper d
 
 ## 5. Launch the desktop app
 
+Run:
+
 ```bash
-python main.py --gui
+python main.py
 ```
+
+The graphical interface opens by default. You can also launch it explicitly with `python main.py --gui`.
 
 Choose a video, select **offline**, leave the language on **auto** for the first run, choose an output folder, and press **Start**.
 
 The default output folder is `outputs/`. Existing SRT files are not overwritten; a new filename is selected.
 
 ## 6. Try the CLI
+
+Pass a video path to run directly, or use `--cli` to start the interactive terminal workflow without a video argument:
+
+```bash
+python main.py --cli
+```
 
 ```bash
 python main.py "episode.mkv" --engine offline --language auto

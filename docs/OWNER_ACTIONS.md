@@ -26,7 +26,7 @@ python -m pip install -r requirements-dev.txt
 python -m compileall -q .
 python -m pytest -q
 python main.py --help
-python main.py --gui
+python main.py
 ```
 
 Test both Offline and Cloudflare modes with a short video you are allowed to process. Confirm that cancellation leaves no partial output and that an existing audio file is never overwritten.
