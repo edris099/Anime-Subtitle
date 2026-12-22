@@ -1,0 +1,58 @@
+"""Explicit-consent download and local validation for Faster-Whisper models."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+
+class ModelNotInstalledError(RuntimeError):
+    """Raised when a requested model is not already present in the local cache."""
+
+
+def _validate_model_directory(model_path: str | Path) -> Path:
+    path = Path(model_path).expanduser().resolve()
+    if not path.is_dir():
+        raise RuntimeError(f"Model directory does not exist: {path}")
+    required = ("model.bin", "config.json")
+    missing = [name for name in required if not (path / name).is_file() or (path / name).stat().st_size <= 0]
+    if missing:
+        raise RuntimeError(
+            "The local model is incomplete or damaged; missing/empty files: "
+            + ", ".join(missing)
+        )
+    return path
+
+
+def find_cached_model(model_size_or_path: str) -> Path | None:
+    """Return a valid cached model path without accessing the network."""
+    if not isinstance(model_size_or_path, str) or not model_size_or_path.strip():
+        raise ValueError("model_size_or_path must be a non-empty string.")
+    selected = Path(model_size_or_path).expanduser()
+    if selected.is_dir():
+        return _validate_model_directory(selected)
+    try:
+        from faster_whisper.utils import download_model
+    except Exception as exc:
+        raise RuntimeError(
+            "Faster-Whisper model utilities are unavailable. Install the application dependencies."
+        ) from exc
+    try:
+        resolved = download_model(model_size_or_path.strip(), local_files_only=True)
+    except Exception:
+        return None
+    return _validate_model_directory(resolved)
+
+
+def download_model_with_consent(model_size: str) -> Path:
+    """Download a model. Call only after an explicit user confirmation."""
+    if not isinstance(model_size, str) or not model_size.strip():
+        raise ValueError("model_size must be a non-empty string.")
+    try:
+        from faster_whisper.utils import download_model
+    except Exception as exc:
+        raise RuntimeError(
+            "Faster-Whisper model utilities are unavailable. Install the application dependencies."
+        ) from exc
+    resolved = download_model(model_size.strip(), local_files_only=False)
+    return _validate_model_directory(resolved)
