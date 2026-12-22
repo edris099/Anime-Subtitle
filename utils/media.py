@@ -14,9 +14,11 @@ from pathlib import Path
 from typing import Any, Callable
 
 from config import OUTPUT_DIR
+from core.exceptions import OperationCancelledError
 from utils.audio import (
     FFPROBE_TIMEOUT_SECONDS,
     FFMPEG_TIMEOUT_SECONDS,
+    _is_cancelled,
     _require_binary,
     _run_cancellable,
 )
@@ -284,6 +286,9 @@ def extract_pgs_subtitle_track(
     if language.lower() == "und":
         raise ValueError("The OCR language is unknown. Enter a language code such as eng or jpn.")
 
+    if _is_cancelled(should_cancel):
+        raise OperationCancelledError("PGS OCR cancelled by user.")
+
     path = Path(media_path).expanduser().resolve()
     info = probe_media(path)
     stream = next(
@@ -335,6 +340,8 @@ def extract_pgs_subtitle_track(
             should_cancel=should_cancel,
             cleanup=lambda: sup_path.unlink(missing_ok=True),
         )
+        if _is_cancelled(should_cancel):
+            raise OperationCancelledError("PGS OCR cancelled by user.")
         if returncode != 0:
             raise RuntimeError(
                 f"FFmpeg could not extract PGS stream {subtitle_stream_index}: "
@@ -358,6 +365,8 @@ def extract_pgs_subtitle_track(
             timeout=FFMPEG_TIMEOUT_SECONDS,
             should_cancel=should_cancel,
         )
+        if _is_cancelled(should_cancel):
+            raise OperationCancelledError("PGS OCR cancelled by user.")
         if returncode != 0:
             raise RuntimeError(
                 "PGS OCR failed. Check the language code and internet connection for the first "
@@ -388,6 +397,9 @@ def extract_pgs_subtitle_track(
                 destination = directory / name
                 try:
                     os.link(temporary_output, destination)
+                    if _is_cancelled(should_cancel):
+                        destination.unlink(missing_ok=True)
+                        raise OperationCancelledError("PGS OCR cancelled by user.")
                     return destination
                 except FileExistsError:
                     suffix += 1

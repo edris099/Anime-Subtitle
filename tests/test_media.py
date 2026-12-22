@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from core.exceptions import OperationCancelledError
 from utils import audio as audio_module
 from utils import media as media_module
 
@@ -265,3 +266,50 @@ def test_extract_pgs_subtitle_track_reports_missing_optional_dependency(tmp_path
         media_module.extract_pgs_subtitle_track(
             media_file, subtitle_stream_index=2, ocr_language="eng", output_dir=tmp_path
         )
+
+
+
+def test_extract_pgs_subtitle_track_cleans_up_when_cancelled_after_ocr(
+    tmp_path, monkeypatch
+):
+    media_file = tmp_path / "episode.mkv"
+    media_file.write_bytes(b"media")
+    output_dir = tmp_path / "exports"
+    cancelled = {"value": False}
+
+    monkeypatch.setattr(
+        media_module,
+        "probe_media",
+        lambda _path: {
+            "subtitle_streams": [
+                {"index": 4, "codec": "hdmv_pgs_subtitle", "extractable": False}
+            ]
+        },
+    )
+    monkeypatch.setattr(media_module.importlib.util, "find_spec", lambda _name: object())
+    monkeypatch.setattr(media_module, "_require_binary", lambda _name: "ffmpeg")
+
+    def fake_run(command, **_kwargs):
+        if "-m" in command and "pgsrip" in command:
+            sup_file = Path(command[-1])
+            sup_file.with_suffix(".srt").write_text(
+                "1\\n00:00:01,000 --> 00:00:02,000\\nHello\\n",
+                encoding="utf-8",
+            )
+            cancelled["value"] = True
+        else:
+            Path(command[-1]).write_bytes(b"PGS-SUP-DATA")
+        return 0, "", ""
+
+    monkeypatch.setattr(media_module, "_run_cancellable", fake_run)
+
+    with pytest.raises(OperationCancelledError, match="PGS OCR cancelled"):
+        media_module.extract_pgs_subtitle_track(
+            media_file,
+            subtitle_stream_index=4,
+            ocr_language="eng",
+            output_dir=output_dir,
+            should_cancel=lambda: cancelled["value"],
+        )
+
+    assert list(output_dir.iterdir()) == []

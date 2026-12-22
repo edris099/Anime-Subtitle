@@ -234,6 +234,13 @@ class SubtitleExtractionWorker:
                 should_cancel=self._cancel_event.is_set,
             )
             if self._cancel_event.is_set():
+                try:
+                    Path(output_path).unlink(missing_ok=True)
+                except OSError as cleanup_error:
+                    _logger.warning(
+                        "Could not remove PGS OCR output after cancellation: %s",
+                        cleanup_error,
+                    )
                 self._queue.put(WorkerEvent(
                     kind="cancelled",
                     message="PGS OCR was cancelled by the user.",

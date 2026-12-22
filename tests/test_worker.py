@@ -3,7 +3,13 @@
 from __future__ import annotations
 
 from gui import worker as worker_module
-from gui.worker import TranscriptionWorker, WorkerConfig
+from gui.worker import (
+    SubtitleExtractionConfig,
+    SubtitleExtractionWorker,
+    TranscriptionWorker,
+    WorkerConfig,
+)
+from utils import media as media_module
 from core.exceptions import OperationCancelledError
 
 
@@ -181,3 +187,38 @@ def test_worker_forwards_resume_checkpoint_and_persists_each_chunk(monkeypatch, 
             }],
         },
     )]
+
+
+
+def test_subtitle_extraction_worker_removes_output_on_late_cancellation(
+    monkeypatch, tmp_path
+):
+    output_path = tmp_path / "recognized.srt"
+    holder = {}
+
+    def fake_extract(*_args, **_kwargs):
+        output_path.write_text(
+            "1\\n00:00:01,000 --> 00:00:02,000\\nHello\\n",
+            encoding="utf-8",
+        )
+        holder["worker"].cancel()
+        return output_path
+
+    monkeypatch.setattr(media_module, "extract_pgs_subtitle_track", fake_extract)
+    worker = SubtitleExtractionWorker(
+        SubtitleExtractionConfig(
+            media_path=str(tmp_path / "episode.mkv"),
+            subtitle_stream_index=4,
+            ocr_language="eng",
+            output_dir=str(tmp_path),
+        )
+    )
+    holder["worker"] = worker
+    worker.start()
+    assert worker._thread is not None
+    worker._thread.join(timeout=5)
+
+    assert not worker.is_running()
+    events = worker.drain()
+    assert [event.kind for event in events] == ["cancelled"]
+    assert not output_path.exists()
