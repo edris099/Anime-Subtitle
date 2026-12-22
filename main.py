@@ -363,7 +363,7 @@ def process_video(
                     )
                 completed_records[index] = record
     
-        except BaseException:
+    except BaseException:
         cleanup_chunks(chunks)
         raise
 
