@@ -12,7 +12,6 @@ classifiers = [
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Operating System :: Microsoft :: Windows",
-  "Operating System :: POSIX :: Linux",
 ]
 dynamic = ["dependencies"]
 
