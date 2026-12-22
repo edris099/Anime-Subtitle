@@ -167,3 +167,57 @@ def test_merge_segments_checks_long_overlaps_behind_shorter_entries():
     assert result[0].start == 0.0
     assert result[0].end == 20.0
     assert result[1].text == "Unrelated short text"
+
+
+
+def test_load_srt_supports_bom_crlf_cue_ids_and_multiline_text(tmp_path):
+    from subtitle.importers import load_srt
+
+    path = tmp_path / "captions.srt"
+    path.write_text(
+        "\\ufeff1\\r\\n00:00:01,250 --> 00:00:02,500\\r\\n第一行\\r\\n第二行\\r\\n\\r\\n"
+        "2\\r\\n00:00:03,000 --> 00:00:04,000\\r\\nسلام\\r\\n",
+        encoding="utf-8",
+    )
+
+    result = load_srt(path)
+    assert result == [
+        {"start": 1.25, "end": 2.5, "text": "第一行\\n第二行"},
+        {"start": 3.0, "end": 4.0, "text": "سلام"},
+    ]
+
+
+def test_load_vtt_supports_short_timestamps_and_cue_settings(tmp_path):
+    from subtitle.importers import load_vtt
+
+    path = tmp_path / "captions.vtt"
+    path.write_text(
+        "WEBVTT\\n\\n"
+        "intro\\n00:01.500 --> 00:03.000 align:start position:10%\\nHello\\n\\n"
+        "00:00:05.000 --> 00:00:06.250\\n你好\\n",
+        encoding="utf-8",
+    )
+
+    result = load_vtt(path)
+    assert result == [
+        {"start": 1.5, "end": 3.0, "text": "Hello"},
+        {"start": 5.0, "end": 6.25, "text": "你好"},
+    ]
+
+
+def test_load_subtitle_rejects_unknown_extensions(tmp_path):
+    from subtitle.importers import load_subtitle
+
+    path = tmp_path / "captions.ass"
+    path.write_text("[Script Info]", encoding="utf-8")
+    with pytest.raises(ValueError, match="Supported external"):
+        load_subtitle(path)
+
+
+def test_load_srt_rejects_invalid_timing(tmp_path):
+    from subtitle.importers import load_srt
+
+    path = tmp_path / "bad.srt"
+    path.write_text("1\\n00:00:02,000 --> 00:00:01,000\\nwrong\\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="ends before"):
+        load_srt(path)
