@@ -13,6 +13,7 @@ from subtitle.editor import (
 )
 from subtitle.vtt import format_timestamp as format_vtt_timestamp
 from subtitle.vtt import save_vtt
+from subtitle.quality import analyze_subtitles, find_duplicate_candidates
 
 __all__ = [
     "align_segments",
@@ -30,4 +31,6 @@ __all__ = [
     "apply_segment_text_edits",
     "apply_segment_texts",
     "apply_translation_text",
+    "analyze_subtitles",
+    "find_duplicate_candidates",
 ]
