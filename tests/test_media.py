@@ -251,6 +251,15 @@ def test_extract_pgs_subtitle_track_rejects_non_pgs_stream(tmp_path, monkeypatch
 def test_extract_pgs_subtitle_track_reports_missing_optional_dependency(tmp_path, monkeypatch):
     media_file = tmp_path / "episode.mkv"
     media_file.write_bytes(b"media")
+    monkeypatch.setattr(
+        media_module,
+        "probe_media",
+        lambda _path: {
+            "subtitle_streams": [
+                {"index": 2, "codec": "hdmv_pgs_subtitle", "extractable": False}
+            ]
+        },
+    )
     monkeypatch.setattr(media_module.importlib.util, "find_spec", lambda _name: None)
     with pytest.raises(RuntimeError, match="requirements-ocr.txt"):
         media_module.extract_pgs_subtitle_track(

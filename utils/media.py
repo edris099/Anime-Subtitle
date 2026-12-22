@@ -284,12 +284,6 @@ def extract_pgs_subtitle_track(
     if language.lower() == "und":
         raise ValueError("The OCR language is unknown. Enter a language code such as eng or jpn.")
 
-    if importlib.util.find_spec("pgsrip") is None:
-        raise RuntimeError(
-            "PGS OCR is not installed. Run 'python -m pip install -r requirements-ocr.txt' "
-            "inside the project's virtual environment, then restart AnimeSubtitle."
-        )
-
     path = Path(media_path).expanduser().resolve()
     info = probe_media(path)
     stream = next(
@@ -306,6 +300,12 @@ def extract_pgs_subtitle_track(
     if stream["codec"] != "hdmv_pgs_subtitle":
         raise ValueError(
             f"Subtitle stream {subtitle_stream_index} uses '{stream['codec']}', not PGS."
+        )
+
+    if importlib.util.find_spec("pgsrip") is None:
+        raise RuntimeError(
+            "PGS OCR is not installed. Run 'python -m pip install -r requirements-ocr.txt' "
+            "inside the project's virtual environment, then restart AnimeSubtitle."
         )
 
     directory = Path(output_dir) if output_dir is not None else OUTPUT_DIR
