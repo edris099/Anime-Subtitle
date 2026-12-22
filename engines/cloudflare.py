@@ -1125,6 +1125,87 @@ class CloudflareEngine(TranscriptionEngine):
         finally:
             cleanup_chunks(chunks)
 
+    def check_connection(self) -> dict[str, Any]:
+        """Probe the configured inference endpoint without sending user media.
+
+        An empty request body exercises DNS/TLS, account routing, token
+        authorization, and endpoint availability. HTTP 400 is the expected
+        response for an empty audio payload and confirms the endpoint was
+        reached and accepted the request far enough to validate its input.
+        """
+        self._prepare_credentials()
+        started = time.perf_counter()
+        try:
+            response = self.session.post(
+                self._url,
+                headers=self._headers,
+                data=b"",
+                timeout=self.timeout,
+            )
+        except requests.Timeout as exc:
+            raise CloudflareTransientError(
+                "Cloudflare connection test timed out. Check the network and timeout settings."
+            ) from exc
+        except requests.RequestException as exc:
+            raise CloudflareTransientError(
+                "Could not reach Cloudflare during the connection test: "
+                f"{exc.__class__.__name__}."
+            ) from exc
+
+        elapsed_ms = round((time.perf_counter() - started) * 1000)
+        status = int(response.status_code)
+        try:
+            payload = response.json()
+        except (TypeError, ValueError):
+            payload = {}
+
+        if status in (401, 403):
+            raise CloudflareAuthenticationError(
+                self._format_api_errors(payload, status), status
+            )
+        if status in TRANSIENT_HTTP_STATUSES:
+            raise CloudflareTransientError(
+                self._format_api_errors(payload, status), status
+            )
+        if status == 429:
+            return {
+                "connected": True,
+                "ready": False,
+                "status_code": status,
+                "latency_ms": elapsed_ms,
+                "message": "Cloudflare is reachable, but the API is rate-limiting requests.",
+            }
+        if status == 400:
+            return {
+                "connected": True,
+                "ready": True,
+                "status_code": status,
+                "latency_ms": elapsed_ms,
+                "message": (
+                    "Cloudflare endpoint reached and credentials accepted. "
+                    "The HTTP 400 response is expected for the empty test payload; "
+                    "no user audio was uploaded."
+                ),
+            }
+        if not response.ok:
+            raise CloudflareAPIError(
+                self._format_api_errors(payload, status), status
+            )
+        if isinstance(payload, dict) and payload.get("success") is False:
+            raise CloudflareAPIError(
+                self._format_api_errors(payload, status), status
+            )
+        return {
+            "connected": True,
+            "ready": True,
+            "status_code": status,
+            "latency_ms": elapsed_ms,
+            "message": (
+                "Cloudflare endpoint responded successfully. "
+                "No user audio was uploaded."
+            ),
+        }
+
     def close(self) -> None:
         self.session.close()
 
