@@ -46,6 +46,9 @@ from config import (
     DEFAULT_CHUNK_LENGTH_SECONDS,
     DEFAULT_MODEL,
     DEFAULT_OVERLAP_SECONDS,
+    CLOUDFLARE_CONNECT_TIMEOUT_SECONDS,
+    CLOUDFLARE_READ_TIMEOUT_SECONDS,
+    CLOUDFLARE_RETRY_COUNT,
     GUI_MIN_HEIGHT,
     GUI_MIN_WIDTH,
     GUI_WINDOW_TITLE,
@@ -583,6 +586,9 @@ class MainWindow(ctk.CTk):
         self._language_var = ctk.StringVar(value="auto")
         self._chunk_var = ctk.StringVar(value=f"{DEFAULT_CHUNK_LENGTH_SECONDS:g}")
         self._overlap_var = ctk.StringVar(value=f"{DEFAULT_OVERLAP_SECONDS:g}")
+        self._cloud_retry_var = ctk.StringVar(value=str(CLOUDFLARE_RETRY_COUNT))
+        self._cloud_connect_timeout_var = ctk.StringVar(value=f"{CLOUDFLARE_CONNECT_TIMEOUT_SECONDS:g}")
+        self._cloud_read_timeout_var = ctk.StringVar(value=f"{CLOUDFLARE_READ_TIMEOUT_SECONDS:g}")
         self._status_var = ctk.StringVar(value="Ready.")
         self._progress_stage_var = ctk.StringVar(value="")
 
@@ -817,8 +823,20 @@ class MainWindow(ctk.CTk):
             parent, text="", font=FONT_SMALL, text_color=color("warning"),
             anchor="w", justify="left", wraplength=760,
         )
-        self._hardware_status_label.grid(
+        cloud_settings = ctk.CTkFrame(parent, fg_color="transparent")
+        cloud_settings.grid(
             row=4, column=0, columnspan=4, sticky="ew",
+            padx=PAD_MD, pady=(0, PAD_XS),
+        )
+        ctk.CTkLabel(cloud_settings, text="Cloud retries", font=FONT_SMALL).pack(side="left", padx=(0, PAD_XS))
+        ctk.CTkEntry(cloud_settings, textvariable=self._cloud_retry_var, width=48).pack(side="left", padx=(0, PAD_MD))
+        ctk.CTkLabel(cloud_settings, text="Connect timeout (s)", font=FONT_SMALL).pack(side="left", padx=(0, PAD_XS))
+        ctk.CTkEntry(cloud_settings, textvariable=self._cloud_connect_timeout_var, width=58).pack(side="left", padx=(0, PAD_MD))
+        ctk.CTkLabel(cloud_settings, text="Read timeout (s)", font=FONT_SMALL).pack(side="left", padx=(0, PAD_XS))
+        ctk.CTkEntry(cloud_settings, textvariable=self._cloud_read_timeout_var, width=58).pack(side="left")
+
+        self._hardware_status_label.grid(
+            row=5, column=0, columnspan=4, sticky="ew",
             padx=PAD_MD, pady=(0, PAD_XS),
         )
         self._download_model_button = ctk.CTkButton(
@@ -832,7 +850,7 @@ class MainWindow(ctk.CTk):
             command=self._download_selected_model,
         )
         self._download_model_button.grid(
-            row=4, column=4, sticky="e", padx=(PAD_XS, PAD_MD), pady=(0, PAD_XS)
+            row=5, column=4, sticky="e", padx=(PAD_XS, PAD_MD), pady=(0, PAD_XS)
         )
 
         # Output row
@@ -1980,6 +1998,22 @@ class MainWindow(ctk.CTk):
         audio_stream_index = self._audio_track_choices.get(
             self._audio_track_var.get()
         )
+        try:
+            cloud_retry_count = int(self._cloud_retry_var.get())
+            cloud_connect_timeout = float(self._cloud_connect_timeout_var.get())
+            cloud_read_timeout = float(self._cloud_read_timeout_var.get())
+            if not 0 <= cloud_retry_count <= 10:
+                raise ValueError("Cloud retries must be between 0 and 10.")
+            if (
+                not math.isfinite(cloud_connect_timeout)
+                or not math.isfinite(cloud_read_timeout)
+                or cloud_connect_timeout <= 0
+                or cloud_read_timeout <= 0
+            ):
+                raise ValueError("Cloud timeouts must be positive finite numbers.")
+        except (ValueError, OverflowError) as exc:
+            messagebox.showerror("Invalid Cloudflare settings", str(exc), parent=self)
+            return None
 
         return WorkerConfig(
             video_path=video,
@@ -1994,6 +2028,9 @@ class MainWindow(ctk.CTk):
             export_formats=export_formats,
             audio_stream_index=audio_stream_index,
             project_path=self._current_project["project_path"],
+            cloudflare_retry_count=cloud_retry_count,
+            cloudflare_connect_timeout=cloud_connect_timeout,
+            cloudflare_read_timeout=cloud_read_timeout,
         )
 
     def _on_start(self) -> None:
@@ -2205,6 +2242,7 @@ class MainWindow(ctk.CTk):
             "audio_chunking": "Splitting audio…",
             "offline_model_loading": "Loading model…",
             "transcription": "Transcribing…",
+            "engine_fallback": "Cloudflare unavailable — switching to Offline…",
             "validating": "Validating segments…",
             "exporting": "Writing selected subtitle formats…",
         }
