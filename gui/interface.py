@@ -1813,6 +1813,81 @@ class MainWindow(ctk.CTk):
     # Start / cancel
     # ------------------------------------------------------------------ #
 
+    def _download_selected_model(self) -> None:
+        """Download the selected offline model only after explicit confirmation."""
+        if self._engine_var.get() != "offline":
+            return
+        if self._worker and self._worker.is_running():
+            return
+        if self._model_download_thread and self._model_download_thread.is_alive():
+            return
+
+        model_size = self._model_var.get().strip()
+        try:
+            cached = find_cached_model(model_size)
+        except Exception as exc:
+            messagebox.showerror("Model cache error", str(exc), parent=self)
+            return
+        if cached is not None:
+            messagebox.showinfo(
+                "Model already installed",
+                f"The {model_size} model is already available locally.\n\n{cached}",
+                parent=self,
+            )
+            return
+
+        if not messagebox.askyesno(
+            "Download offline model?",
+            f"The selected {model_size} model is not installed.\n\n"
+            "Download it now? This requires an internet connection and may use "
+            "significant bandwidth and disk space. No download will start unless "
+            "you confirm.",
+            parent=self,
+        ):
+            self._status_var.set("No model downloaded. Choose an installed model or the online engine.")
+            return
+
+        self._download_model_button.configure(state="disabled")
+        self._start_button.configure(state="disabled")
+        self._status_var.set(f"Downloading offline model: {model_size}…")
+
+        def download() -> None:
+            try:
+                path = download_model_with_consent(model_size)
+            except Exception as exc:
+                self._model_download_queue.put(("error", model_size, str(exc)))
+            else:
+                self._model_download_queue.put(("done", model_size, str(path)))
+
+        self._model_download_thread = threading.Thread(
+            target=download,
+            name="AnimeSubtitleModelDownload",
+            daemon=False,
+        )
+        self._model_download_thread.start()
+
+    def _handle_model_download_event(self, event: tuple[str, str, str]) -> None:
+        kind, model_size, detail = event
+        self._download_model_button.configure(
+            state="normal" if self._engine_var.get() == "offline" else "disabled"
+        )
+        if not (self._worker and self._worker.is_running()):
+            self._start_button.configure(state="normal")
+        if kind == "done":
+            self._status_var.set(f"Model {model_size} downloaded and validated.")
+            messagebox.showinfo(
+                "Model ready",
+                f"The {model_size} offline model is installed and ready to use.\n\n{detail}",
+                parent=self,
+            )
+        else:
+            self._status_var.set(f"Model download failed: {model_size}")
+            messagebox.showerror(
+                "Model download failed",
+                f"The {model_size} model could not be downloaded or validated.\n\n{detail}",
+                parent=self,
+            )
+
     def _validate_inputs(self) -> WorkerConfig | None:
         video = self._video_var.get().strip()
         if not self._current_project:
@@ -1924,6 +1999,16 @@ class MainWindow(ctk.CTk):
         if config is None:
             return
 
+        if config.engine_name == "offline":
+            try:
+                cached_model = find_cached_model(config.model_size)
+            except Exception as exc:
+                messagebox.showerror("Model cache error", str(exc), parent=self)
+                return
+            if cached_model is None:
+                self._download_selected_model()
+                return
+
         project_path = config.project_path
         try:
             saved_checkpoint = load_resume_checkpoint(project_path)
@@ -2031,6 +2116,13 @@ class MainWindow(ctk.CTk):
     # ------------------------------------------------------------------ #
 
     def _poll_queue(self) -> None:
+        while True:
+            try:
+                model_event = self._model_download_queue.get_nowait()
+            except queue.Empty:
+                break
+            self._handle_model_download_event(model_event)
+
         worker = self._worker
         if worker is not None:
             for event in worker.drain():
