@@ -334,6 +334,7 @@ def test_process_video_cleans_chunks_when_resume_checkpoint_is_invalid(
             model_size="tiny",
             output_dir=tmp_path / "exports",
             resume_checkpoint={
+                "total_chunks": 1,
                 "fingerprint": {"wrong": True},
                 "completed_chunks": [],
             },
