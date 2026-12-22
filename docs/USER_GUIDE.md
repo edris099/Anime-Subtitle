@@ -37,7 +37,7 @@ Video and audio files use the same chunked transcription pipeline. Audio-only fi
 | Chunk / Overlap | Set chunk duration and shared audio at adjacent chunk boundaries. |
 | Output | Choose the destination folder for subtitle exports. The default is the active project's exports folder. |
 | Start / Cancel | Start the job or request cancellation. |
-| Credentials | Configure Cloudflare credentials. |
+| Cloud retries / timeouts | Configure transient retry count (default five) and separate connection/read timeouts in seconds. |\n| Credentials | Configure Cloudflare credentials. |
 | Log | Show application log output. |
 
 The Results panel displays the engine, selected device and compute type, recognized language, segment count, output path, and recognized segments. Offline quality markers identify captions that may deserve manual review; they do not prove that a caption is incorrect.
@@ -75,7 +75,7 @@ The available compute types depend on the selected device and the installed CTra
 
 Cloudflare's hosted Whisper endpoint processes uploaded audio chunks. It requires an internet connection and valid credentials. This integration performs automatic language detection; manual language selection does not apply.
 
-Audio chunks are sent to Cloudflare for processing. Do not use this engine for media you do not want to transmit to an external service.
+Audio chunks are sent to Cloudflare for processing. Do not use this engine for media you do not want to transmit to an external service. The retry count and connect/read timeouts are configurable in the settings panel. After transient failures exhaust the retry limit or the connection is lost, the app checks for the selected local model and automatically switches to Offline if that model is installed and valid. The app announces the switch. If no compatible local model is available, processing stops with an explicit error; no model is downloaded. Once Offline fallback begins, the app does not switch back to Cloudflare automatically when connectivity returns.
 
 ## Chunk length and overlap
 
