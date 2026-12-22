@@ -295,7 +295,7 @@ class MainWindow(ctk.CTk):
 
     def _build_settings_row(self, parent: ctk.CTkFrame) -> None:
         # Video row
-        ctk.CTkLabel(parent, text="Video", font=FONT_SMALL,
+        ctk.CTkLabel(parent, text="Media file", font=FONT_SMALL,
                      text_color=color("muted")).grid(
             row=0, column=0, sticky="w", padx=(PAD_MD, PAD_SM), pady=(PAD_MD, PAD_XS)
         )
@@ -474,9 +474,11 @@ class MainWindow(ctk.CTk):
 
     def _browse_video(self) -> None:
         path = filedialog.askopenfilename(
-            title="Select video",
+            title="Select video or audio",
             filetypes=[
+                ("Media files", "*.mp4 *.mkv *.avi *.mov *.webm *.m4v *.ts *.mp3 *.wav *.flac"),
                 ("Video files", "*.mp4 *.mkv *.avi *.mov *.webm *.m4v *.ts"),
+                ("Audio files", "*.mp3 *.wav *.flac"),
                 ("All files", "*.*"),
             ],
         )
