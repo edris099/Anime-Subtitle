@@ -679,6 +679,23 @@ class MainWindow(ctk.CTk):
         exports_dir.mkdir(parents=True, exist_ok=True)
         self._output_dir_var.set(str(exports_dir))
 
+        settings = project.get("settings") or {}
+        if isinstance(settings, dict):
+            self._engine_var.set(settings.get("engine", self._engine_var.get()))
+            self._model_var.set(settings.get("model_size", self._model_var.get()))
+            self._device_var.set(settings.get("device", self._device_var.get()))
+            self._compute_type_var.set(
+                settings.get("compute_type", self._compute_type_var.get())
+            )
+            self._language_var.set(settings.get("language", self._language_var.get()))
+            self._chunk_var.set(str(settings.get("chunk_length", self._chunk_var.get())))
+            self._overlap_var.set(str(settings.get("overlap", self._overlap_var.get())))
+            export_formats = set(settings.get("export_formats", ["srt"]))
+            self._export_srt_var.set("srt" in export_formats)
+            self._export_vtt_var.set("vtt" in export_formats)
+            self._export_txt_var.set("txt" in export_formats)
+            self._refresh_engine_dependent_state()
+
         source = project.get("source_media_path")
         if isinstance(source, str) and Path(source).is_file():
             self._video_var.set(source)
@@ -1096,6 +1113,10 @@ class MainWindow(ctk.CTk):
             return
 
         try:
+            if output.exists() and self._current_project:
+                backup_subtitle_file(
+                    self._current_project["project_path"], output
+                )
             saved_path = writer(self._last_result["segments"], output)
         except Exception as exc:
             messagebox.showerror("Subtitle export failed", str(exc))
@@ -1138,11 +1159,17 @@ class MainWindow(ctk.CTk):
 
     def _validate_inputs(self) -> WorkerConfig | None:
         video = self._video_var.get().strip()
+        if not self._current_project:
+            messagebox.showwarning(
+                "No project selected",
+                "Create a new project or open an existing project before processing.",
+            )
+            return None
         if not video:
             messagebox.showwarning("Missing media", "Please select a video or audio file.")
             return None
         if not Path(video).is_file():
-            messagebox.showerror("Video not found", f"File does not exist:\n{video}")
+            messagebox.showerror("Media file not found", f"File does not exist:\n{video}")
             return None
 
         engine = self._engine_var.get()
@@ -1240,6 +1267,7 @@ class MainWindow(ctk.CTk):
         if config is None:
             return
 
+        self._save_project_state(status="processing")
         self._set_running(True)
         self._progress_bar.set(0)
         self._progress_stage_var.set("")
@@ -1298,10 +1326,18 @@ class MainWindow(ctk.CTk):
         self._progress_bar.set(1.0)
         self._status_var.set("Finished.")
         self._last_result = event.result
+        self._save_project_state(
+            status="completed",
+            result=event.result,
+            history_event="transcription completed",
+        )
         self._render_results(event.result)
 
     def _handle_error(self, event) -> None:
         self._set_running(False)
+        self._save_project_state(
+            status="error", history_event="transcription failed"
+        )
         self._status_var.set("Error.")
         messagebox.showerror(
             "Transcription failed",
@@ -1310,6 +1346,14 @@ class MainWindow(ctk.CTk):
 
     def _handle_cancelled(self, event) -> None:
         self._set_running(False)
+        self._save_project_state(
+            status="cancelled",
+            history_event="transcription cancelled",
+            checkpoint={
+                "recoverable": False,
+                "note": "The last run was cancelled. Restart it from the beginning.",
+            },
+        )
         self._status_var.set("Cancelled.")
         messagebox.showinfo("Cancelled", event.message or "Operation cancelled.")
 
@@ -1401,6 +1445,14 @@ class MainWindow(ctk.CTk):
         self._finalize_close()
 
     def _finalize_close(self) -> None:
+        if self._current_project:
+            self._save_project_state(
+                status="closed",
+                checkpoint={
+                    "recoverable": False,
+                    "note": "Project metadata and settings were saved on application close.",
+                },
+            )
         if self._poll_job is not None:
             try:
                 self.after_cancel(self._poll_job)
