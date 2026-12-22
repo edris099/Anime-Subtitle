@@ -27,7 +27,7 @@ from core.pipeline import TranscriptionPipeline
 from engines.cloudflare import CloudflareEngine
 from engines.offline import OfflineEngine
 from subtitle.srt import save_srt
-from utils.audio import cleanup_chunks, extract_audio, split_audio
+from utils.audio import extract_audio, split_audio
 from utils.logger import get_logger, setup_logging
 
 MODULE_IMPORT_SECONDS = time.perf_counter() - _MODULE_IMPORT_STARTED
@@ -255,12 +255,8 @@ def process_video(
                 should_cancel=should_cancel,
             )
     finally:
-        # The chunks are independent WAVs; the extracted intermediate is no
-        # longer needed after splitting (also clean it when splitting fails).
-        try:
-            audio_path.unlink(missing_ok=True)
-        except OSError:
-            logger.warning("Could not remove temporary extracted audio: %s", audio_path.name)
+        # Preserve extracted audio even on failure or cancellation (PRJ-007/008).
+        pass
     if not chunks:
         raise RuntimeError("Audio splitting produced no chunks.")
     logger.info("Audio split into %d chunks", len(chunks))
@@ -315,7 +311,8 @@ def process_video(
                         should_cancel=should_cancel,
                     )
     finally:
-        cleanup_chunks(chunks)
+        # Temporary chunks are retained until explicit user-confirmed cleanup.
+        pass
 
     if not isinstance(result, dict):
         raise TypeError("Transcription engine returned an invalid result object.")
