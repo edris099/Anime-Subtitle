@@ -26,6 +26,7 @@ from core.exceptions import OperationCancelledError, TranscriptionError
 
 from config import DEFAULT_LANGUAGE, DEFAULT_MODEL, SUPPORTED_LANGUAGES
 from utils.logger import get_logger
+from utils.hardware import validate_device_selection
 
 _logger = get_logger("engines.offline")
 
@@ -51,12 +52,23 @@ LANGUAGE_LOCK_THRESHOLD = 0.75
 class OfflineEngine(TranscriptionEngine):
     """Offline Faster-Whisper engine with conservative quality checks."""
 
-    def __init__(self, model_size: str = DEFAULT_MODEL) -> None:
+    def __init__(
+        self,
+        model_size: str = DEFAULT_MODEL,
+        device: str = "cpu",
+        compute_type: str = "int8",
+    ) -> None:
         if not isinstance(model_size, str) or not model_size.strip():
             raise ValueError("model_size must be a non-empty string.")
+        if device not in ("cpu", "cuda"):
+            raise ValueError("device must be either 'cpu' or 'cuda'.")
+        if not isinstance(compute_type, str) or not compute_type.strip():
+            raise ValueError("compute_type must be a non-empty string.")
 
         self.last_report: dict[str, Any] | None = None
         self.model_size = model_size.strip()
+        self.device = device
+        self.compute_type = compute_type.strip()
         self.model: Any = None  # faster_whisper.WhisperModel, imported lazily
 
     # ------------------------------------------------------------------ #
@@ -66,11 +78,14 @@ class OfflineEngine(TranscriptionEngine):
     def load_model(self) -> None:
         """Load the model once, on demand. Safe to call repeatedly."""
         if self.model is None:
+            # Validate the explicit selection first. Never silently fall back
+            # from CUDA to CPU or change the requested compute type.
+            validate_device_selection(self.device, self.compute_type)
             from faster_whisper import WhisperModel
             self.model = WhisperModel(
                 self.model_size,
-                device="cpu",
-                compute_type="int8",
+                device=self.device,
+                compute_type=self.compute_type,
                 cpu_threads=0,
                 num_workers=1,
             )
