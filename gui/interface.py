@@ -658,7 +658,7 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
             ("Activity log", self._toggle_log),
         ):
             ctk.CTkButton(
-                toolbar, text=label, height=34, corner_radius=8,
+                toolbar, text=label, width=92, height=34, corner_radius=8,
                 fg_color="transparent", border_width=1,
                 border_color=color("border"), text_color=color("text"),
                 hover_color=color("hover"), command=action,
@@ -1578,9 +1578,20 @@ class MainWindow(ctk.CTk, TkinterDnD.DnDWrapper):
 
     def _inspect_selected_media(self, media_path: str) -> None:
         """Show FFprobe metadata, stream choices, and a still-frame preview."""
-        self._load_video_preview(media_path)
         try:
             info = probe_media(media_path)
+            if info.get("video_streams"):
+                self._load_video_preview(media_path)
+            else:
+                self._preview_canvas.delete("all")
+                self._preview_canvas.create_text(
+                    170, 88, text="AUDIO SOURCE", fill=color("info"),
+                    font=("Segoe UI", 11, "bold"),
+                )
+                self._preview_canvas.create_text(
+                    170, 116, text=Path(media_path).name[:54],
+                    fill=color("muted"), font=("Segoe UI", 8),
+                )
         except Exception as exc:
             self._audio_track_choices = {"Automatic (first audio track)": None}
             self._audio_track_var.set("Automatic (first audio track)")
