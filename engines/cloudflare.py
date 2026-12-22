@@ -1176,15 +1176,23 @@ class CloudflareEngine(TranscriptionEngine):
                 "message": "Cloudflare is reachable, but the API is rate-limiting requests.",
             }
         if status == 400:
+            detail = self._format_api_errors(payload, status)
+            expected_empty_payload_error = any(
+                marker in detail.casefold()
+                for marker in ("audio", "empty", "payload", "input")
+            )
             return {
                 "connected": True,
-                "ready": True,
+                "ready": expected_empty_payload_error,
                 "status_code": status,
                 "latency_ms": elapsed_ms,
                 "message": (
                     "Cloudflare endpoint reached and credentials accepted. "
                     "The HTTP 400 response is expected for the empty test payload; "
                     "no user audio was uploaded."
+                    if expected_empty_payload_error
+                    else "Cloudflare responded, but the endpoint returned an unexpected "
+                    f"HTTP 400 response: {detail}"
                 ),
             }
         if not response.ok:
