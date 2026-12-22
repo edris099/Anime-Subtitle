@@ -8,10 +8,16 @@ Launch AnimeSubtitle from PowerShell:
 python main.py
 ```
 
+Create or open a local project before starting transcription. Each project has its own exports, temporary work folders, transcripts, translations, reports, and backups. Project metadata and processing history are stored locally under the user's application data folder. Source media is referenced by path and is not copied into the project unless you explicitly include it in a ZIP export.
+
 Video and audio files use the same chunked transcription pipeline. Audio-only files are converted to the internal WAV format by FFmpeg before chunking; the source file is not modified. FFprobe inspects the selected media and supplies the metadata and audio-track list shown in the GUI.
 
 | Control | Description |
 |---|---|
+| Project | Create, open, or select a recent local project before processing. |
+| New project | Create an independent project folder and metadata file. |
+| Open / Recent | Open an existing project or select from recent local projects. |
+| Project ZIP | Export the current project's data; including source media is optional. |
 | Media file | Select a video or an MP3, WAV, or FLAC audio file. |
 | Audio track | Choose one of the detected audio streams. The default is the first detected audio track. |
 | Media details | Review duration, container format, video dimensions, and the number of audio and subtitle tracks. |
@@ -25,7 +31,7 @@ Video and audio files use the same chunked transcription pipeline. Audio-only fi
 | Processing device | Select CPU or CUDA for Offline. |
 | Compute type | Select the numeric precision/quantization mode used by CTranslate2. |
 | Chunk / Overlap | Set chunk duration and shared audio at adjacent chunk boundaries. |
-| Output | Choose the destination folder for SRT files. |
+| Output | Choose the destination folder for subtitle exports. The default is the active project's exports folder. |
 | Start / Cancel | Start the job or request cancellation. |
 | Credentials | Configure Cloudflare credentials. |
 | Log | Show application log output. |
@@ -87,6 +93,12 @@ For a file with multiple audio streams, use **Audio track** to select the stream
 For embedded subtitles, **Embedded subtitle** lists the stream index, language, title, and codec. Select a text-based track and press **Extract subtitle** to save it under the selected output folder. SubRip, ASS/SSA, WebVTT, and MOV_TEXT are supported by the current extraction mapping. Bitmap tracks such as PGS are identified but cannot be exported as editable text without OCR; the app reports this limitation rather than returning a fake text file.
 
 Use **Import SRT / VTT** to load an external timed subtitle. Enter a signed offset in seconds: positive values move cues later, negative values move them earlier. **Apply offset** shifts all cue timestamps together; cues that would finish before time zero are removed. Press **Save synchronized subtitle** to write the result as SRT or WebVTT without changing the imported source file.
+
+## Local project storage
+
+Projects are kept under the Windows local application data folder, at AnimeSubtitle/Projects. The project manifest records its identity, settings, status, outputs, checkpoint metadata, and recent history. Previous subtitle files can be backed up before replacement. Project ZIP export excludes temporary files and internal backups; the original source media is included only after you confirm that choice.
+
+The current checkpoint records project/session state, but it does not yet guarantee exact continuation of a model run from the middle of an audio chunk. A cancelled job must be restarted from the beginning until engine-specific resume checkpoints are implemented.
 
 ## Review before relying on results
 
