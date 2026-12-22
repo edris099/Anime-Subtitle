@@ -818,8 +818,21 @@ class MainWindow(ctk.CTk):
             anchor="w", justify="left", wraplength=760,
         )
         self._hardware_status_label.grid(
-            row=4, column=0, columnspan=5, sticky="ew",
+            row=4, column=0, columnspan=4, sticky="ew",
             padx=PAD_MD, pady=(0, PAD_XS),
+        )
+        self._download_model_button = ctk.CTkButton(
+            parent,
+            text="Download model",
+            width=126,
+            height=28,
+            fg_color="transparent",
+            border_width=1,
+            text_color=color("text"),
+            command=self._download_selected_model,
+        )
+        self._download_model_button.grid(
+            row=4, column=4, sticky="e", padx=(PAD_XS, PAD_MD), pady=(0, PAD_XS)
         )
 
         # Output row
@@ -961,6 +974,8 @@ class MainWindow(ctk.CTk):
         self._language_menu.configure(state=state)
         self._device_menu.configure(state=state)
         self._compute_menu.configure(state=state)
+        if hasattr(self, "_download_model_button"):
+            self._download_model_button.configure(state=state)
 
         if not offline and self._language_var.get() != "auto":
             self._language_var.set("auto")
