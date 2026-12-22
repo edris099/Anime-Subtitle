@@ -156,3 +156,23 @@ def test_remove_cached_model_removes_only_expected_repository(tmp_path, monkeypa
     assert model_manager.remove_cached_model("small", confirmed=True) is True
     assert not repository.exists()
     assert cache_root.exists()
+
+
+def test_remove_cached_model_refuses_unexpected_cache_path(tmp_path, monkeypatch):
+    import types
+
+    cache_root = tmp_path / "hub"
+    outside = tmp_path / "unrelated" / "snapshots" / "revision-1"
+    outside.mkdir(parents=True)
+    monkeypatch.setattr(model_manager, "_cached_model_path", lambda _name: outside)
+    hub = types.ModuleType("huggingface_hub")
+    hub.__path__ = []
+    constants = types.ModuleType("huggingface_hub.constants")
+    constants.HF_HUB_CACHE = str(cache_root)
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.constants", constants)
+
+    with pytest.raises(RuntimeError, match="outside"):
+        model_manager.remove_cached_model("small", confirmed=True)
+
+    assert outside.exists()
