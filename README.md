@@ -20,7 +20,7 @@ A personal Windows desktop application that generates timestamped subtitles from
 - Offline language selection: automatic detection, Chinese, Japanese, English, or Persian.
 - Online Cloudflare Workers AI Whisper.
 - FFmpeg audio extraction and configurable overlapping chunks.
-- SRT generation, plus standalone WebVTT utilities in the `subtitle/` package.
+- SRT or WebVTT subtitle export.
 - Progress reporting, cancellation, logs, overlap reconciliation, and quality-review diagnostics.
 
 ## Windows requirements
@@ -77,8 +77,8 @@ Never commit `.env`, account IDs, API tokens, private videos, or audio files.
 
 - SRT subtitles are written to `outputs/` by default.
 - The output folder can be changed in the GUI.
-- Temporary extracted audio and chunk files are cleaned after processing.
-- WebVTT formatting/export helpers remain available in `subtitle/vtt.py`.
+- Extracted audio and completed chunks are preserved, including on cancellation or failure. Review temporary files before manually deleting them.
+- Select SRT or WebVTT in the GUI for the desired export format.
 
 ## Tests
 
