@@ -85,7 +85,7 @@ from utils.hardware import (
     validate_device_selection,
 )
 from utils.logger import get_logger, get_recent_logs, setup_logging
-from utils.model_manager import download_model_with_consent, find_cached_model
+from utils.model_manager import download_model_with_consent, find_cached_model, list_cached_models
 from utils.media import extract_subtitle_track, probe_media
 from subtitle.alignment import offset_segments
 from subtitle.editor import apply_segment_text_edits, apply_translation_text
@@ -836,19 +836,32 @@ class MainWindow(ctk.CTk):
         ctk.CTkEntry(cloud_settings, textvariable=self._cloud_read_timeout_var, width=58).pack(side="left")
 
         self._hardware_status_label.pack(side="right", padx=(PAD_SM, 0))
+        model_actions = ctk.CTkFrame(parent, fg_color="transparent")
+        model_actions.grid(
+            row=4, column=4, sticky="e", padx=(PAD_XS, PAD_MD), pady=(0, PAD_XS)
+        )
         self._download_model_button = ctk.CTkButton(
-            parent,
+            model_actions,
             text="Download model",
-            width=126,
+            width=116,
             height=28,
             fg_color="transparent",
             border_width=1,
             text_color=color("text"),
             command=self._download_selected_model,
         )
-        self._download_model_button.grid(
-            row=4, column=4, sticky="e", padx=(PAD_XS, PAD_MD), pady=(0, PAD_XS)
+        self._download_model_button.pack(side="left", padx=(0, PAD_XS))
+        self._model_inventory_button = ctk.CTkButton(
+            model_actions,
+            text="Models…",
+            width=76,
+            height=28,
+            fg_color="transparent",
+            border_width=1,
+            text_color=color("text"),
+            command=self._show_model_inventory,
         )
+        self._model_inventory_button.pack(side="left")
 
         # Output row
         ctk.CTkLabel(
@@ -991,6 +1004,8 @@ class MainWindow(ctk.CTk):
         self._compute_menu.configure(state=state)
         if hasattr(self, "_download_model_button"):
             self._download_model_button.configure(state=state)
+        if hasattr(self, "_model_inventory_button"):
+            self._model_inventory_button.configure(state=state)
 
         if not offline and self._language_var.get() != "auto":
             self._language_var.set("auto")
@@ -1828,6 +1843,82 @@ class MainWindow(ctk.CTk):
     # Start / cancel
     # ------------------------------------------------------------------ #
 
+    def _show_model_inventory(self) -> None:
+        """Show installed model health and disk usage without modifying the cache."""
+        if self._engine_var.get() != "offline":
+            return
+        try:
+            inventory = list_cached_models()
+        except Exception as exc:
+            messagebox.showerror("Model inventory error", str(exc), parent=self)
+            return
+
+        dialog = ctk.CTkToplevel(self)
+        dialog.title("Offline model inventory")
+        dialog.geometry("700x390")
+        dialog.minsize(560, 300)
+        dialog.transient(self)
+        dialog.grab_set()
+        ctk.CTkLabel(
+            dialog,
+            text="Installed Faster-Whisper models",
+            font=FONT_SUBTITLE,
+            text_color=color("text"),
+        ).pack(anchor="w", padx=PAD_LG, pady=(PAD_LG, PAD_SM))
+        scroll = ctk.CTkScrollableFrame(dialog, fg_color="transparent")
+        scroll.pack(fill="both", expand=True, padx=PAD_MD, pady=(0, PAD_MD))
+
+        for item in inventory:
+            model_size = str(item["model_size"])
+            installed = bool(item["installed"])
+            healthy = bool(item["healthy"])
+            size_bytes = int(item["size_bytes"])
+            size_label = (
+                f"{size_bytes / (1024 ** 3):.2f} GB"
+                if size_bytes >= 1024 ** 3
+                else f"{size_bytes / (1024 ** 2):.1f} MB"
+            )
+            if not installed:
+                status = "Not installed"
+                detail = "No local cache entry; no download was attempted."
+            elif healthy:
+                status = "Installed · healthy"
+                warning = get_model_resource_warning(model_size, self._device_var.get())
+                try:
+                    validate_device_selection(
+                        self._device_var.get(), self._compute_type_var.get()
+                    )
+                    hardware = warning or "No device/compute warning detected."
+                except RuntimeError as exc:
+                    hardware = str(exc)
+                detail = f"{size_label} · {hardware}"
+            else:
+                status = "Installed · needs repair"
+                detail = str(item.get("error") or "Model validation failed.")
+            row = ctk.CTkFrame(scroll, fg_color=color("panel"))
+            row.pack(fill="x", padx=PAD_XS, pady=PAD_XS)
+            ctk.CTkLabel(
+                row, text=model_size, width=100, font=FONT_BODY,
+                text_color=color("text"), anchor="w",
+            ).pack(side="left", padx=PAD_SM, pady=PAD_SM)
+            ctk.CTkLabel(
+                row, text=status, width=150, font=FONT_SMALL,
+                text_color=color("success") if installed and healthy else color("warning"),
+                anchor="w",
+            ).pack(side="left", padx=PAD_SM, pady=PAD_SM)
+            ctk.CTkLabel(
+                row, text=detail, font=FONT_SMALL, text_color=color("muted"),
+                anchor="w", justify="left", wraplength=360,
+            ).pack(side="left", fill="x", expand=True, padx=PAD_SM, pady=PAD_SM)
+
+        ctk.CTkLabel(
+            dialog,
+            text="This inventory is read-only. Repair, re-download, and removal require separate confirmed actions.",
+            font=FONT_SMALL,
+            text_color=color("muted"),
+            wraplength=640,
+        ).pack(anchor="w", padx=PAD_LG, pady=(0, PAD_LG))
+
     def _download_selected_model(self) -> None:
         """Download the selected offline model only after explicit confirmation."""
         if self._engine_var.get() != "offline":
@@ -1866,6 +1957,7 @@ class MainWindow(ctk.CTk):
             return
 
         self._download_model_button.configure(state="disabled")
+        self._model_inventory_button.configure(state="disabled")
         self._start_button.configure(state="disabled")
         self._status_var.set(f"Downloading offline model: {model_size}…")
 
@@ -1888,8 +1980,12 @@ class MainWindow(ctk.CTk):
         if self._closing:
             return
         kind, model_size, detail = event
+        model_actions_enabled = self._engine_var.get() == "offline"
         self._download_model_button.configure(
-            state="normal" if self._engine_var.get() == "offline" else "disabled"
+            state="normal" if model_actions_enabled else "disabled"
+        )
+        self._model_inventory_button.configure(
+            state="normal" if model_actions_enabled else "disabled"
         )
         if not (self._worker and self._worker.is_running()):
             self._start_button.configure(state="normal")
@@ -2156,6 +2252,11 @@ class MainWindow(ctk.CTk):
         if hasattr(self, "_download_model_button"):
             enabled = not running and self._engine_var.get() == "offline"
             self._download_model_button.configure(
+                state="normal" if enabled else "disabled"
+            )
+        if hasattr(self, "_model_inventory_button"):
+            enabled = not running and self._engine_var.get() == "offline"
+            self._model_inventory_button.configure(
                 state="normal" if enabled else "disabled"
             )
 
