@@ -38,9 +38,12 @@ Video and audio files use the same chunked transcription pipeline. Audio-only fi
 | Chunk / Overlap | Set chunk duration and shared audio at adjacent chunk boundaries. |
 | Output | Choose the destination folder for subtitle exports. The default is the active project's exports folder. |
 | Start / Cancel | Start the job or request cancellation. |
+| Test Cloudflare | Test endpoint reachability and credentials before processing. The probe sends an empty body, not the selected media. |
 | Cloud retries / timeouts | Configure transient retry count (default five) and separate connection/read timeouts in seconds. |
 | Credentials | Configure Cloudflare credentials. |
 | Log | Show application log output. |
+
+Use **Test Cloudflare** before a cloud job to verify endpoint access and credentials. The check sends an empty request body and does not upload the selected audio/video. A successful check confirms endpoint access, not the quality of a future transcription.
 
 The Results panel displays the engine, selected device and compute type, recognized language, segment count, output path, and recognized segments. Offline quality markers identify captions that may deserve manual review; they do not prove that a caption is incorrect.
 
