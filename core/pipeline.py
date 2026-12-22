@@ -114,7 +114,12 @@ class TranscriptionPipeline:
             )
 
         result = dict(report)
-        result["segments"] = self._normalize_segments(
-            result.get("segments", [])
-        )
+        engine_segments = result.get("segments", [])
+        if isinstance(engine_segments, (list, tuple)):
+            # Keep the original engine transcript for TXT export and auditing.
+            result["raw_segments"] = [
+                dict(item) if isinstance(item, Mapping) else item
+                for item in engine_segments
+            ]
+        result["segments"] = self._normalize_segments(engine_segments)
         return result
