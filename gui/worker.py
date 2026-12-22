@@ -177,3 +177,78 @@ class TranscriptionWorker:
                 error_type=type(exc).__name__,
                 traceback_text=tb,
             ))
+
+
+@dataclass
+class SubtitleExtractionConfig:
+    media_path: str
+    subtitle_stream_index: int
+    ocr_language: str
+    output_dir: str | None = None
+
+
+class SubtitleExtractionWorker:
+    """Run bitmap subtitle extraction and OCR without blocking the Tk event loop."""
+
+    def __init__(self, config: SubtitleExtractionConfig) -> None:
+        self.config = config
+        self._thread: threading.Thread | None = None
+        self._cancel_event = threading.Event()
+        self._queue: queue.Queue[WorkerEvent] = queue.Queue()
+
+    def start(self) -> None:
+        if self.is_running():
+            return
+        self._cancel_event.clear()
+        self._thread = threading.Thread(
+            target=self._run,
+            name="AnimeSubtitleOcrWorker",
+            daemon=False,
+        )
+        self._thread.start()
+
+    def cancel(self) -> None:
+        self._cancel_event.set()
+
+    def is_running(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
+    def drain(self) -> list[WorkerEvent]:
+        events: list[WorkerEvent] = []
+        while True:
+            try:
+                events.append(self._queue.get_nowait())
+            except queue.Empty:
+                return events
+
+    def _run(self) -> None:
+        from utils.media import extract_pgs_subtitle_track
+
+        cfg = self.config
+        try:
+            output_path = extract_pgs_subtitle_track(
+                cfg.media_path,
+                cfg.subtitle_stream_index,
+                cfg.ocr_language,
+                output_dir=cfg.output_dir,
+                should_cancel=self._cancel_event.is_set,
+            )
+            if self._cancel_event.is_set():
+                self._queue.put(WorkerEvent(
+                    kind="cancelled",
+                    message="PGS OCR was cancelled by the user.",
+                ))
+                return
+            self._queue.put(WorkerEvent(
+                kind="done",
+                result={"output_path": str(output_path)},
+            ))
+        except OperationCancelledError as exc:
+            self._queue.put(WorkerEvent(kind="cancelled", message=str(exc)))
+        except Exception as exc:  # noqa: BLE001
+            self._queue.put(WorkerEvent(
+                kind="error",
+                message=str(exc),
+                error_type=type(exc).__name__,
+                traceback_text=traceback.format_exc(),
+            ))

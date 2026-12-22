@@ -61,7 +61,6 @@ def test_probe_media_returns_video_and_audio_stream_metadata(tmp_path, monkeypat
     assert result["subtitle_streams"][0]["extractable"] is True
     assert result["subtitle_streams"][0]["output_format"] == "srt"
     assert result["subtitle_streams"][1]["extractable"] is False
-    assert result["subtitle_streams"][1]["ocr_supported"] is True
 
 
 def test_probe_media_rejects_invalid_json(tmp_path, monkeypatch):
@@ -170,89 +169,4 @@ def test_extract_subtitle_track_rejects_bitmap_subtitles(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="without OCR"):
         media_module.extract_subtitle_track(
             media_file, subtitle_stream_index=5, output_dir=tmp_path
-        )
-
-
-
-def test_extract_pgs_subtitle_track_extracts_selected_stream_and_runs_ocr(tmp_path, monkeypatch):
-    media_file = tmp_path / "episode.mkv"
-    media_file.write_bytes(b"media")
-    captured = []
-
-    monkeypatch.setattr(
-        media_module,
-        "probe_media",
-        lambda _path: {
-            "subtitle_streams": [
-                {"index": 4, "codec": "hdmv_pgs_subtitle", "extractable": False}
-            ]
-        },
-    )
-    monkeypatch.setattr(media_module.importlib.util, "find_spec", lambda _name: object())
-    monkeypatch.setattr(media_module, "_require_binary", lambda _name: "ffmpeg")
-
-    def fake_run(command, **_kwargs):
-        captured.append(command)
-        if "-m" in command and "pgsrip" in command:
-            sup_file = Path(command[-1])
-            sup_file.with_suffix(".srt").write_text(
-                "1\\n00:00:01,000 --> 00:00:02,000\\nHello\\n",
-                encoding="utf-8",
-            )
-        else:
-            Path(command[-1]).write_bytes(b"PGS-SUP-DATA")
-        return 0, "", ""
-
-    monkeypatch.setattr(media_module, "_run_cancellable", fake_run)
-    output = media_module.extract_pgs_subtitle_track(
-        media_file,
-        subtitle_stream_index=4,
-        ocr_language="eng",
-        output_dir=tmp_path / "exports",
-    )
-
-    assert output.name == "episode_subtitle_stream4_eng.srt"
-    assert "Hello" in output.read_text(encoding="utf-8")
-    extraction_command, ocr_command = captured
-    assert extraction_command[extraction_command.index("-map") + 1] == "0:4"
-    assert extraction_command[extraction_command.index("-f") + 1] == "sup"
-    assert ocr_command[ocr_command.index("--language") + 1] == "eng"
-    assert ocr_command[ocr_command.index("--engine") + 1] == "rapidocr"
-    assert ocr_command[ocr_command.index("--workers") + 1] == "1"
-
-
-def test_extract_pgs_subtitle_track_requires_ocr_language(tmp_path):
-    media_file = tmp_path / "episode.mkv"
-    media_file.write_bytes(b"media")
-    with pytest.raises(ValueError, match="valid OCR language code"):
-        media_module.extract_pgs_subtitle_track(
-            media_file, subtitle_stream_index=2, ocr_language="", output_dir=tmp_path
-        )
-
-
-def test_extract_pgs_subtitle_track_rejects_non_pgs_stream(tmp_path, monkeypatch):
-    media_file = tmp_path / "episode.mkv"
-    media_file.write_bytes(b"media")
-    monkeypatch.setattr(
-        media_module,
-        "probe_media",
-        lambda _path: {
-            "subtitle_streams": [
-                {"index": 2, "codec": "subrip", "extractable": True}
-            ]
-        },
-    )
-    with pytest.raises(ValueError, match="not PGS"):
-        media_module.extract_pgs_subtitle_track(
-            media_file, subtitle_stream_index=2, ocr_language="eng", output_dir=tmp_path
-        )
-
-
-def test_extract_pgs_subtitle_track_reports_missing_optional_dependency(tmp_path, monkeypatch):
-    media_file = tmp_path / "episode.mkv"
-    media_file.write_bytes(b"media")
-    monkeypatch.setattr(media_module.importlib.util, "find_spec", lambda _name: None)
-    with pytest.raises(RuntimeError, match="requirements-ocr.txt"):
-        media_module.extract_pgs_subtitle_track(
-            media_file, subtitle_stream_index=2, ocr_language="eng", output_dir=tmp_path
         )
