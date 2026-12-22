@@ -42,7 +42,8 @@ flowchart TD
 | `main.py` | Desktop-first application entry point, orchestration, progress callbacks, and output creation. |
 | `core/models.py` | Shared segment and transcription data structures. |
 | `core/pipeline.py` | Common chunked-engine pipeline. |
-| `core/projects.py` | Local project lifecycle, metadata, history, checkpoints, subtitle backups, and ZIP export. |\n| `core/temp_files.py` | Safe inventory and explicitly confirmed deletion of project audio, chunk, and temp files. |
+| `core/projects.py` | Local project lifecycle, metadata, history, checkpoints, subtitle backups, and ZIP export. |
+| `core/temp_files.py` | Safe inventory and explicitly confirmed deletion of project audio, chunk, and temp files. |
 | `core/exceptions.py` | Application-specific exceptions. |
 | `engines/base.py` | Shared engine interface. |
 | `engines/offline.py` | Faster-Whisper lifecycle, decoding, language handling, diagnostics, and overlap reconciliation. |
@@ -58,7 +59,8 @@ flowchart TD
 | `subtitle/quality.py` | Explainable heuristic quality scoring, text/timing diagnostics, and non-destructive duplicate suggestions. |
 | `subtitle/alignment.py` | Normalize and align timed subtitle segments and apply global timeline offsets. |
 | `subtitle/merger.py` | Merge overlapping subtitle collections and reconcile duplicates. |
-| `gui/interface.py` | CustomTkinter interface, project controls, and main-thread event handling. |\n| `gui/temp_files.py` | Project-scoped temporary-file inventory and confirmed cleanup dialog. |
+| `gui/interface.py` | CustomTkinter interface, project controls, and main-thread event handling. |
+| `gui/temp_files.py` | Project-scoped temporary-file inventory and confirmed cleanup dialog. |
 | `gui/worker.py` | Background worker and progress/result/error events. |
 
 ## Runtime behavior
